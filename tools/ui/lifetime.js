@@ -21,7 +21,7 @@
     await until(() => $$('.au-card input').length >= 2, '#auth');
     await sleep(300);
     const inputs = () => $$('.au-card input[type=text], .au-card input[type=email], .au-card input[type=password]').filter((i) => i.offsetParent);
-    const pw = 'Hb-local-admin-Kq7-2026';
+    const pw = 'Vb-smoke-admin-Kq7-2026';
     type(inputs()[0], 'admin@example.com'); type(inputs()[1], pw);
     $$('.anvil-role-btn-block button').find((b) => /Sign in/.test(b.textContent)).click();
     await sleep(3000);

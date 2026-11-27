@@ -5,7 +5,7 @@
    Server:   UI.api(fn, ...args) / UI.apiQuiet go through window.VB_BRIDGE, a Python function set by client_code/vb.py
              (anvil.server.call there). A reply {ok: false, error} rejects with err.expected = true; errors nobody
              catches become a toast.
-   Host:     VB.host = Python functions (client_code/vb.py): toast, confirm, video_menu, go. UI.toast / UI.confirm use
+   Host:     VB.host = Python functions (client_code/vb.py): toast, confirm, video_menu, go, gate, unlocked ($34 lifetime: UI.gate / UI.unlocked). UI.toast / UI.confirm use
              them, so the engines show the same notifications and dialogs as the Forms; VB.videoMenu opens the Python
              VideoMenu dialog.
    Screens:  UI.page(name, opts, mount) keeps an engine screen in UI.pages; Components/Screen mounts it (record, video,
@@ -113,6 +113,17 @@
     o = typeof o === 'string' ? { title: o } : (o || {});
     if (VB.host.confirm) return Promise.resolve(VB.host.confirm(JSON.stringify(o))).then(function (v) { return !!v; });
     return Promise.resolve(window.confirm(o.title || 'Are you sure?'));
+  };
+  /* $34 lifetime access (client_code/lifetime.py through VB.host). UI.gate('YouTube direct upload') -> Promise of true
+     when the feature may be used (always true while the gate is off: no Stripe key), else shows the offer -> false.
+     UI.unlocked() -> Promise of true/false, no offer. Both say true if the check itself fails (never block the app). */
+  UI.gate = function (feature) {
+    if (!VB.host.gate) return Promise.resolve(true);
+    return Promise.resolve(VB.host.gate(String(feature || ''))).then(function (v) { return !!v; }, function () { return true; });
+  };
+  UI.unlocked = function () {
+    if (!VB.host.unlocked) return Promise.resolve(true);
+    return Promise.resolve(VB.host.unlocked()).then(function (v) { return !!v; }, function () { return true; });
   };
   /* A plain dialog for the engines' own small prompts (export settings, AI prompts, notes ...). */
   UI.modal = function (html, opts) {

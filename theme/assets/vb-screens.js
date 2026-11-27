@@ -1052,7 +1052,7 @@
         return;
       }
       if ((b = t.closest('[data-ytp]'))) { yt.privacy = b.getAttribute('data-ytp'); if (yt.privacy !== 'schedule') UI.store.set('yt.privacy', yt.privacy); ytCard(); return; }
-      if (t.closest('[data-ytgo]')) { ytUpload(); return; }
+      if (t.closest('[data-ytgo]')) { UI.gate('YouTube direct upload').then(function (ok) { if (ok) ytUpload(); }); return; }
       if (t.closest('[data-ytstop]')) { if (yt.busy && yt.busy.signal && yt.busy.signal.abort) yt.busy.signal.abort(); return; }
       if (t.closest('[data-ytagain]')) { var pa = Object.assign({}, D.video.publish || {}, { yt: {} }); D.video.publish = pa; ytCard(); return; }
       if (t.closest('[data-gen]')) {
@@ -1853,15 +1853,19 @@
         return saveWords(t, wd);
       }).then(function () {
         asr = null;
-        var turnOn = !E.captions.on;
-        if (turnOn) change(function () { E.captions.on = true; }); else { rebuild(); }
-        UI.toast('Wrote ' + UI.plural(VB.wordsOf(t).length, 'word') + (turnOn ? '. Captions are on.' : ''), 'ok');
+        return UI.unlocked().then(function (paid) {   // $34 lifetime: captions on the video need lifetime access
+          var turnOn = !E.captions.on && paid;
+          if (turnOn) change(function () { E.captions.on = true; }); else { rebuild(); }
+          UI.toast('Wrote ' + UI.plural(VB.wordsOf(t).length, 'word') + (turnOn ? '. Captions are on.' : ''), 'ok');
+        });
       }, function (err) { asr = null; if (!dead) drawPane(); UI.toast(err.message || 'Couldn\'t write the captions.', 'error'); });
     }
     function downloadSrt() {
       var cues = VB.planCues(plan);
       if (!cues.length) { UI.toast('No words in this edit yet. Write captions for a take first.'); return; }
-      VB.download(new Blob([VB.toSRT(cues)], { type: 'application/x-subrip' }), VB.slug(D.video.title) + '.srt');
+      UI.gate('Captions').then(function (ok) {   // $34 lifetime
+        if (ok) VB.download(new Blob([VB.toSRT(cues)], { type: 'application/x-subrip' }), VB.slug(D.video.title) + '.srt');
+      });
     }
     function boxThumbs() {
       var s = scene(); if (!s || s.type !== 'take' || !s.boxes || !s.boxes.length) return;
@@ -2157,7 +2161,11 @@
     view.addEventListener('click', function (e) {
       var t = e.target, b;
       if ((b = t.closest('[data-sc]'))) { selectScene(+b.getAttribute('data-sc'), true); return; }
-      if ((b = t.closest('[data-tab]'))) { tab = b.getAttribute('data-tab'); drawPane(); return; }
+      if ((b = t.closest('[data-tab]'))) {
+        var nt = b.getAttribute('data-tab');
+        if (nt === 'look') { UI.gate('The Look tab').then(function (ok) { if (ok && !dead) { tab = nt; drawPane(); } }); return; }
+        tab = nt; drawPane(); return;
+      }
       if (t.closest('[data-undo]')) { undo(); return; }
       if (t.closest('[data-redo]')) { redo(); return; }
       if (onLookClick(e, t) || onFrameClick(e, t)) return;
@@ -2392,6 +2400,10 @@
       if (t.matches('[data-f]') && !(t.type === 'range' || t.type === 'text' || t.type === 'color')) {
         var path = t.getAttribute('data-f'), v = readVal(t);
         if (path === 'voice_fx') v = t.checked ? 'clean' : 'off';
+        if (path === 'captions.on' && v) {   // $34 lifetime: captions drawn into the video
+          UI.gate('Captions').then(function (ok) { if (dead) return; if (ok) change(function () { setPath(path, v); }); drawPane(); });
+          return;
+        }
         if (path === 'captions.on' || path === 'captions.upper') { change(function () { setPath(path, v); }); drawPane(); return; }
         if (path === 'sc.in' || path === 'sc.out') { var s = scene(), td = takeById(s.take).duration; v = clamp(+v || 0, 0, td); if (path === 'sc.in') v = Math.min(v, s.out - 0.3); else v = Math.max(v, s['in'] + 0.3); v = +v.toFixed(2); }
         change(function () { setPath(path, v); });

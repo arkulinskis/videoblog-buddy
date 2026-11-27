@@ -99,10 +99,22 @@ def _go(target_hash):
     router.show()
 
 
+def _gate(feature=""):
+    """$34 lifetime access for the engines (UI.gate in vb-kit.js): True = go ahead (always while the gate is off)."""
+    from . import lifetime
+    return bool(lifetime.gate(feature or None))
+
+
+def _unlocked():
+    from . import lifetime
+    return bool(lifetime.unlocked())
+
+
 def setup():
     window.VB_BRIDGE = _bridge
     VB.host = js_value({})
-    for name, fn in (("toast", _toast), ("confirm", _confirm), ("video_menu", video_menu), ("go", _go)):
+    for name, fn in (("toast", _toast), ("confirm", _confirm), ("video_menu", video_menu), ("go", _go),
+                     ("gate", _gate), ("unlocked", _unlocked)):
         VB.host[name] = fn
 
 

@@ -89,6 +89,20 @@ takes, minutes, exports, vertical exports, apps, extension takes, captioned take
 **script templates** (add, edit, feature, hide), **settings** (Google OAuth client ID for YouTube upload, with setup steps;
 the extension's Chrome Web Store page), feedback inbox, users, demo data (community templates by demo people).
 
+## Lifetime access ($34)
+
+One payment unlocks the paid part for good. It is **off until the App Secret `stripe_secret_key` is set**: until then
+everything is free and no prices or locks show. Setup: `APP_MAKER/money/lifetime/STRIPE_SETUP.md`.
+
+- **Free**: recording, editing and exporting in the browser; Words (write down what you said, cut by words).
+- **Lifetime**: direct upload to YouTube, captions drawn into the video and the .srt downloads, the editor's Look tab.
+- Code: `server_code/Lifetime.py` + `client_code/lifetime.py` (shared, do not edit here), wording in
+  `server_code/lifetime_config.py`. The engines ask through `VB.host.gate` / `VB.host.unlocked` (client_code/vb.py) as
+  `UI.gate("Feature")` / `UI.unlocked()` (theme/assets/vb-kit.js); gates are in vb-screens.js (`[data-ytgo]`, the Look
+  tab click, `captions.on`, `downloadSrt`, captions switched on after writing words). These features run in the browser
+  only (YouTube upload goes straight from the browser to Google), so there is no server-side check to add.
+  Buy: Profile, "Lifetime access". Admin, Overview, "Lifetime sales ($34)".
+
 ## Setting it up in Anvil (once)
 
 1. In the Anvil editor: **Create app → Clone from GitHub**, and paste `https://github.com/arkulinskis/videoblog-buddy`.

@@ -58,7 +58,7 @@ SEO = {
    "No, it runs in the browser. An optional extension helps record a browser tab."
   ]
  ],
- "site": "https://videoblog-buddy.anvil.app",
+ "site": "https://videoblog.arvifun.com",
  "updated": "2026-11-16",
  "icon": "icon-512.png",
  "colors": {

@@ -6,7 +6,7 @@
 around them with an offset instead of whole files.
 
 **What it is:** Record your screen and camera, edit, and publish YouTube videos, Shorts and Reels about the apps you build. All in the browser; recordings never leave your computer.
-**Live:** https://videoblog-buddy.anvil.app · **Repo:** github.com/arkulinskis/videoblog-buddy · **Layout:** native Anvil Forms · **Deploy:** master
+**Live:** https://videoblog.arvifun.com · **Repo:** github.com/arkulinskis/videoblog-buddy · **Layout:** native Anvil Forms · **Deploy:** master
 **Guide** (workflow, design rules, product knowledge): `CLAUDE.md`
 
 ## How to change it

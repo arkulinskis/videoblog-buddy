@@ -22,7 +22,7 @@ One-click tab recording, click rings and auto-zoom on your clicks for VideoBlog 
 ```
 Make screen videos that look pro: for YouTube, Shorts, Reels and product demos.
 
-VideoBlog Buddy Recorder is the companion of VideoBlog Buddy (videoblog-buddy.anvil.app), the browser studio for people who build apps and want to show them off. The studio records your screen and camera on its own; this extension makes it faster and better looking.
+VideoBlog Buddy Recorder is the companion of VideoBlog Buddy (videoblog.arvifun.com), the browser studio for people who build apps and want to show them off. The studio records your screen and camera on its own; this extension makes it faster and better looking.
 
 WHAT IT ADDS
 • Record this tab in one click. Go to the tab you want to show, click the red icon, press Record. No hunting through the share dialog.
@@ -51,8 +51,8 @@ Works in Chrome, Edge, Brave, Arc and Opera.
 - Marquee promo tile (1400×560): `promo-marquee.png`
 
 **Additional fields:**
-- Homepage URL: https://videoblog-buddy.anvil.app/
-- Support URL: https://videoblog-buddy.anvil.app/#extension
+- Homepage URL: https://videoblog.arvifun.com/
+- Support URL: https://videoblog.arvifun.com/#extension
 - Official URL: leave empty (only for a domain verified in Google Search Console).
 - Mature content: No.
 
@@ -96,7 +96,7 @@ Record a browser tab for the VideoBlog Buddy video studio and show viewers where
 - I do not use or transfer user data for purposes unrelated to my item's single purpose.
 - I do not use or transfer user data to determine creditworthiness or for lending purposes.
 
-**Privacy policy URL:** https://videoblog-buddy.anvil.app/#legal/privacy
+**Privacy policy URL:** https://videoblog.arvifun.com/#legal/privacy
 
 ## Distribution tab
 

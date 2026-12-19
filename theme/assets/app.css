@@ -1,57 +1,83 @@
-/* app.css: design tokens (light + dark, classic YouTube red and white), the design kit, the shared components,
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap");
+/* app.css: design tokens (light + dark, Apple Native: system blue on grouped greys, red only for recording), the design kit, the shared components,
    every page's styles (engine screens and Forms pages keep the old class names), and at the end the role layer that
    gives Anvil components (Button, Label, TextBox, notifications, dialogs, RepeatingPanel grids) the same look.
    Restyle the app by changing the tokens at the top (both the light and the dark blocks). */
 
 /* core.css: design tokens + the shared components. Restyle an app mostly by changing the tokens below
-   (colours, fonts, radius, shadow); fonts are loaded in web/head.html. Light and dark are both required. */
+   (colours, fonts, radius, shadow); Inter (the SF fallback) is imported on line 1. Light and dark are both required. */
 :root {
-  --c-bg: #f1f1f1;          /* page */
+  /* Restyle C 2026-12-19: Apple Native / Platform-native (handbook style 12, palette A light, palette B dark).
+     Brand red is kept only for recording (logo pill, Record button, live dots): --c-rec. */
+  --c-bg: #f5f5f7;          /* page (grouped background) */
   --c-surface: #ffffff;     /* cards, menus, inputs */
-  --c-surface-2: #f6f6f6;   /* subtle fills, hovers */
-  --c-ink: #222222;         /* text */
-  --c-muted: #626262;       /* secondary text */
-  --c-faint: #6b6b6b;       /* hints, placeholders (4.5:1 on every surface: WCAG AA) */
-  --c-line: #e2e2e2;        /* borders */
-  --c-line-2: #d3d3d3;      /* button borders */
-  --c-brand: #cc181e;       /* classic red: primary buttons, record, focus */
+  --c-surface-2: #f2f2f7;   /* subtle fills, hovers (system grouped fill) */
+  --c-fill: #e8e8ed;        /* gray buttons */
+  --c-ink: #1d1d1f;         /* label */
+  --c-muted: #6e6e73;       /* secondary label (4.66:1 on #f5f5f7) */
+  --c-faint: #6e6e73;       /* hints, placeholders (AA on every surface) */
+  --c-line: #d2d2d7;        /* hairline separators */
+  --c-line-2: #c7c7cc;      /* control borders */
+  --c-brand: #0071e3;       /* system blue, AA-tuned for white labels (4.7:1) */
   --c-brand-ink: #ffffff;
-  --c-brand-soft: #fbeaea;
-  --c-brand-2: #e62117;     /* brighter red (gradients, live states) */
-  --c-accent: #167ac6;      /* classic link blue */
-  --c-link: #167ac6;
-  --c-good: #2b7a0b; --c-good-soft: #e7f3e1;
-  --c-warn: #9a5b00; --c-warn-soft: #fcf1dc;
-  --c-bad: #b3261e;  --c-bad-soft: #fbe6e4;
+  --c-brand-soft: #e5f1ff;  /* tinted fill */
+  --c-brand-2: #007aff;     /* system blue (palette primary) */
+  --c-btn-primary: #0071e3; /* filled button background */
+  --c-rec: #d70015;         /* recording red */
+  --c-accent: #8e8e93;      /* system gray (palette accent) */
+  --c-link: #0066cc;
+  --c-good: #1f7a35; --c-good-soft: #e3f5e8;
+  --c-warn: #b25000; --c-warn-soft: #fff1e0;
+  --c-bad: #d70015;  --c-bad-soft: #ffe9eb;
   --c-on-status: #fff;      /* text on good/bad/warn fills */
-  --c-btn-top: #fdfdfd; --c-btn-bot: #f1f1f1;
-  --c-chrome: #ffffff;      /* header bar */
-  --radius: 4px; --radius-sm: 2px;
-  --shadow: 0 1px 2px rgba(0, 0, 0, .1);
-  --shadow-lg: 0 6px 24px rgba(0, 0, 0, .18);
-  /* design-ok: overused-font (the brand's classic-YouTube Roboto; facelifts keep the app's fonts) */
-  --font-body: "Roboto", Arial, Helvetica, sans-serif;
-  --font-display: "Roboto Condensed", "Roboto", Arial, sans-serif;
-  --font-thumb: "Anton", "Roboto Condensed", Impact, sans-serif;
-  --maxw: 1240px;
-  --header-h: 56px;
+  --c-btn-top: #e8e8ed; --c-btn-bot: #e8e8ed;
+  --c-chrome: rgba(245, 245, 247, .8);  /* translucent header material */
+  --c-chrome-solid: #f5f5f7;
+  --radius: 12px; --radius-sm: 10px; --radius-lg: 16px; --radius-xl: 22px;
+  --hairline: .5px;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 4px 16px rgba(0, 0, 0, .06);
+  --shadow-lg: 0 0 0 .5px rgba(0, 0, 0, .1), 0 22px 60px rgba(0, 0, 0, .18), 0 6px 16px rgba(0, 0, 0, .08);
+  --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-thumb: "Anton", "Roboto Condensed", Impact, sans-serif;  /* thumbnail art only */
+  --maxw: 1180px;
+  --header-h: 52px;
+  /* landing (lpc-) names map onto the same tokens */
+  --lpc-bg: var(--c-bg); --lpc-surface: var(--c-surface); --lpc-text: var(--c-ink); --lpc-primary: #007aff; --lpc-accent: #8e8e93;
+  --lpc-label-2: var(--c-muted); --lpc-link: var(--c-link); --lpc-tint: var(--c-brand-soft); --lpc-fill: var(--c-fill);
+  --lpc-sep: rgba(60, 60, 67, .18); --lpc-material: var(--c-chrome); --lpc-rec: var(--c-rec);
+  --lpc-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 8px 28px rgba(0, 0, 0, .08);
+  --lpc-win-shadow: 0 0 0 .5px rgba(0, 0, 0, .14), 0 22px 60px rgba(0, 0, 0, .18), 0 6px 16px rgba(0, 0, 0, .08);
+  --lpc-font: var(--font-body); --lpc-font-display: var(--font-display);
+  --lpc-r-card: 16px; --lpc-r-ctl: 12px; --lpc-r-win: 14px; --lpc-gap: 20px; --lpc-section: 72px; --lpc-dur: 180ms;
+  --lpc-margin: max(clamp(20px, 5vw, 48px), env(safe-area-inset-left));
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --c-bg: #0f0f0f; --c-surface: #1e1e1e; --c-surface-2: #272727; --c-ink: #f1f1f1; --c-muted: #aaaaaa; --c-faint: #8d8d8d;
-    --c-line: #303030; --c-line-2: #3d3d3d; --c-brand: #e62117; --c-brand-ink: #ffffff; --c-brand-soft: #3a1513; --c-brand-2: #ff3b30;
-    --c-accent: #3ea6ff; --c-link: #3ea6ff; --c-good: #6fd35b; --c-good-soft: #17280f; --c-warn: #f0b34f; --c-warn-soft: #2d2311;
-    --c-bad: #ff8a80; --c-bad-soft: #321a19; --c-on-status: #0f0f0f; --c-btn-top: #2c2c2c; --c-btn-bot: #242424; --c-chrome: #181818;
-    --shadow: 0 1px 2px rgba(0, 0, 0, .5); --shadow-lg: 0 10px 34px rgba(0, 0, 0, .6); color-scheme: dark;
+    --c-bg: #000000; --c-surface: #1c1c1e; --c-surface-2: #2c2c2e; --c-fill: #2c2c2e; --c-ink: #f2f2f7; --c-muted: #aeaeb2; --c-faint: #98989d;
+    --c-line: #38383a; --c-line-2: #48484a; --c-brand: #0a84ff; --c-brand-ink: #ffffff; --c-brand-soft: rgba(10, 132, 255, .2); --c-brand-2: #0a84ff;
+    --c-btn-primary: #0071e3; --c-rec: #ff453a; --c-accent: #8e8e93; --c-link: #409cff;
+    --c-good: #30d158; --c-good-soft: rgba(48, 209, 88, .16); --c-warn: #ff9f0a; --c-warn-soft: rgba(255, 159, 10, .16);
+    --c-bad: #ff6961; --c-bad-soft: rgba(255, 69, 58, .18); --c-on-status: #000000; --c-btn-top: #2c2c2e; --c-btn-bot: #2c2c2e;
+    --c-chrome: rgba(22, 22, 24, .78); --c-chrome-solid: #161618;
+    --shadow: 0 0 0 .5px rgba(255, 255, 255, .08); --shadow-lg: 0 0 0 .5px rgba(255, 255, 255, .16), 0 22px 60px rgba(0, 0, 0, .7);
+    --lpc-primary: #0a84ff; --lpc-sep: rgba(84, 84, 88, .6);
+    --lpc-shadow: 0 0 0 .5px rgba(255, 255, 255, .08); --lpc-win-shadow: 0 0 0 .5px rgba(255, 255, 255, .16), 0 22px 60px rgba(0, 0, 0, .7);
+    color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-    --c-bg: #0f0f0f; --c-surface: #1e1e1e; --c-surface-2: #272727; --c-ink: #f1f1f1; --c-muted: #aaaaaa; --c-faint: #8d8d8d;
-    --c-line: #303030; --c-line-2: #3d3d3d; --c-brand: #e62117; --c-brand-ink: #ffffff; --c-brand-soft: #3a1513; --c-brand-2: #ff3b30;
-    --c-accent: #3ea6ff; --c-link: #3ea6ff; --c-good: #6fd35b; --c-good-soft: #17280f; --c-warn: #f0b34f; --c-warn-soft: #2d2311;
-    --c-bad: #ff8a80; --c-bad-soft: #321a19; --c-on-status: #0f0f0f; --c-btn-top: #2c2c2c; --c-btn-bot: #242424; --c-chrome: #181818;
-    --shadow: 0 1px 2px rgba(0, 0, 0, .5); --shadow-lg: 0 10px 34px rgba(0, 0, 0, .6); color-scheme: dark;
+    --c-bg: #000000; --c-surface: #1c1c1e; --c-surface-2: #2c2c2e; --c-fill: #2c2c2e; --c-ink: #f2f2f7; --c-muted: #aeaeb2; --c-faint: #98989d;
+    --c-line: #38383a; --c-line-2: #48484a; --c-brand: #0a84ff; --c-brand-ink: #ffffff; --c-brand-soft: rgba(10, 132, 255, .2); --c-brand-2: #0a84ff;
+    --c-btn-primary: #0071e3; --c-rec: #ff453a; --c-accent: #8e8e93; --c-link: #409cff;
+    --c-good: #30d158; --c-good-soft: rgba(48, 209, 88, .16); --c-warn: #ff9f0a; --c-warn-soft: rgba(255, 159, 10, .16);
+    --c-bad: #ff6961; --c-bad-soft: rgba(255, 69, 58, .18); --c-on-status: #000000; --c-btn-top: #2c2c2e; --c-btn-bot: #2c2c2e;
+    --c-chrome: rgba(22, 22, 24, .78); --c-chrome-solid: #161618;
+    --shadow: 0 0 0 .5px rgba(255, 255, 255, .08); --shadow-lg: 0 0 0 .5px rgba(255, 255, 255, .16), 0 22px 60px rgba(0, 0, 0, .7);
+    --lpc-primary: #0a84ff; --lpc-sep: rgba(84, 84, 88, .6);
+    --lpc-shadow: 0 0 0 .5px rgba(255, 255, 255, .08); --lpc-win-shadow: 0 0 0 .5px rgba(255, 255, 255, .16), 0 22px 60px rgba(0, 0, 0, .7);
+    color-scheme: dark;
 }
 
 /* Design kit: motion tokens, browser surfaces, wrapping, press feedback, reduced motion (APP_MAKER/design/kit.css). */
@@ -1421,4 +1447,159 @@ anvil-dropzone { display: contents; }
 @media (max-width: 520px) {
   .vd-fstage.m-search .tt { font-size: 15px; line-height: 21px; }
   .vd-fstage.m-next .th { width: 140px; }
+}
+
+/* ===== Restyle C 2026-12-19: Apple Native / Platform-native across the app =====
+   Tokens at the top do most of the work; these rules give the shell and the shared components the native component
+   language: translucent header material, hairline separators, filled / tinted / gray buttons (no gradients),
+   12 px controls, 16 px grouped lists, 22 px widgets, capsules, segmented controls, opacity press highlight. */
+
+body, .ui { letter-spacing: -.01em; }
+.ui h1, .ui h2, .ui h3, .ui h4 { font-family: var(--font-display); font-weight: 700; letter-spacing: -.022em; }
+.ui h1 { font-weight: 800; letter-spacing: -.035em; }
+.ui-page-head h1 { letter-spacing: -.035em; }
+.ui a { color: var(--c-link); }
+
+/* header: translucent material, hairline (was the landing-only override) */
+.ui-header { background: var(--c-chrome); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: var(--hairline) solid var(--lpc-sep); box-shadow: none; }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .ui-header { background: var(--c-chrome-solid); } }
+.ui-header-in { padding: 0 var(--lpc-margin); }
+.ui-brand { font-family: var(--font-display); color: var(--c-ink) !important; }
+.ui-brand img { border-radius: 8px; }
+.vb-logo { font: 700 1.12rem/1 var(--font-display); letter-spacing: -.02em; color: var(--c-ink); }
+.ui-brand .vb-logo { font-size: 1.12rem; }
+.vb-logo .tube { background: var(--c-rec); border-radius: 6px; padding: 3px 6px; text-shadow: none; box-shadow: none; }
+.ui-nav a { font: 500 .9rem/1.2 var(--font-body); color: var(--c-muted); border-radius: 8px; min-height: 36px; }
+.ui-nav a:hover { background: var(--c-fill); color: var(--c-ink); }
+.ui-nav a.on { color: var(--c-link); background: var(--c-brand-soft); }
+.ui-header :is(.ui-btn, a.anvil-role-btn) { font: 600 .9rem/1.2 var(--font-body); border-radius: 999px; min-height: 36px; padding: 7px 15px;
+  background: transparent; border: 0; box-shadow: none; text-shadow: none; color: var(--c-link); }
+.ui-header .ui-btn.primary { background: var(--c-brand-soft); color: var(--c-link); }
+.ui-header .ui-btn.primary.vb-record-btn { background: var(--c-rec); color: #fff; }
+.ui-header .ui-btn:hover { filter: none; opacity: .82; }
+.ui-avatar-btn, .ui-shell .ui-header .anvil-role-avatar > button { border-radius: 50%; }
+.ui-menu { border: 0; border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); padding: 6px; }
+.ui-menu-head { border-bottom: var(--hairline) solid var(--c-line); }
+.ui-menu > a, .ui-menu > button { border-radius: 8px; min-height: 40px; }
+
+/* footer */
+.ui-footer { background: var(--c-bg); border-top: var(--hairline) solid var(--lpc-sep); }
+.ui-footer-in { max-width: var(--maxw); padding: 28px var(--lpc-margin) 36px; font-family: var(--font-body); }
+.ui-footer :is(p, .muted, .small) { color: var(--c-muted); font-size: .8rem; }
+.ui-footer a { color: var(--c-link); }
+.ui-footer-links a, .ui-footer-links button { font: 500 .85rem/1.4 var(--font-body); color: var(--c-ink); min-height: 32px; }
+.ui-footer-links a:hover, .ui-footer-links button:hover { color: var(--c-link); }
+.ui-shell .ui-footer .ui-footer-links :is(a, button) { font: 500 .85rem/1.4 var(--font-body); letter-spacing: -.01em; }
+.ui-footer-legal, .ui-footer-legal * { color: var(--c-muted); font-family: var(--font-body); font-size: .78rem; }
+
+/* phone tab bar: material + system blue */
+@media (max-width: 720px) {
+  .ui-shell.signed-in .ui-tabbar { background: var(--c-chrome); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+    border-top: var(--hairline) solid var(--lpc-sep); }
+  .ui-tabbar a { font: 500 .7rem/1 var(--font-body); min-height: 48px; }
+  .ui-tabbar a.on { color: var(--c-brand); }
+  .ui-header-in { padding: 0 16px; }
+}
+
+/* buttons: gray (default), filled (primary), tinted (blue), plain (ghost); no gradients, opacity highlight */
+:is(.ui-btn, .anvil-role-btn > button, a.anvil-role-btn) { font: 600 .9375rem/1.2 var(--font-body); letter-spacing: -.01em; border-radius: var(--radius);
+  border: 0; background: var(--c-fill); color: var(--c-link); box-shadow: none; text-shadow: none; min-height: 44px; padding: 10px 18px; }
+:is(.ui-btn, .anvil-role-btn > button, a.anvil-role-btn):hover { opacity: .82; box-shadow: none; border-color: transparent; filter: none; }
+:is(.ui-btn, .anvil-role-btn > button, a.anvil-role-btn):active:not(:disabled) { opacity: .64; box-shadow: none; transform: scale(.98); }
+:is(.ui-btn.primary, .anvil-role-btn.anvil-role-btn-primary > button, a.anvil-role-btn.anvil-role-btn-primary) { background: var(--c-btn-primary); color: #fff; text-shadow: none; }
+:is(.ui-btn.primary, .anvil-role-btn.anvil-role-btn-primary > button, a.anvil-role-btn.anvil-role-btn-primary):hover { filter: none; opacity: .86; }
+:is(.ui-btn.blue, .anvil-role-btn.anvil-role-btn-blue > button, a.anvil-role-btn.anvil-role-btn-blue) { background: var(--c-brand-soft); color: var(--c-link); }
+:is(.ui-btn.ghost, .anvil-role-btn.anvil-role-btn-ghost > button, a.anvil-role-btn.anvil-role-btn-ghost) { background: transparent; color: var(--c-link); }
+:is(.ui-btn.ghost, .anvil-role-btn.anvil-role-btn-ghost > button, a.anvil-role-btn.anvil-role-btn-ghost):hover { background: var(--c-fill); color: var(--c-link); opacity: 1; }
+:is(.ui-btn.danger, .anvil-role-btn.anvil-role-btn-danger > button, a.anvil-role-btn.anvil-role-btn-danger) { color: var(--c-bad); }
+:is(.ui-btn.danger.solid, .anvil-role-btn.anvil-role-btn-danger.anvil-role-btn-solid > button, a.anvil-role-btn.anvil-role-btn-danger.anvil-role-btn-solid) { background: var(--c-rec); color: #fff; }
+:is(.ui-btn.sm, .anvil-role-btn.anvil-role-btn-sm > button, a.anvil-role-btn.anvil-role-btn-sm) { min-height: 34px; padding: 6px 13px; font-size: .84rem; border-radius: 999px; }
+:is(.ui-btn.lg, .anvil-role-btn.anvil-role-btn-lg > button, a.anvil-role-btn.anvil-role-btn-lg) { min-height: 52px; padding: 13px 26px; font-size: 1.0625rem; font-weight: 700; border-radius: var(--radius); }
+:is(.ui-btn.icon, .anvil-role-btn.anvil-role-btn-icon > button, a.anvil-role-btn.anvil-role-btn-icon) { width: 40px; min-height: 40px; padding: 0; border-radius: 50%; }
+.vb-record-btn, .ui-btn.primary.vb-record-btn { background: var(--c-rec); color: #fff; }
+:is(.ui-btn, .anvil-role-btn > button, a.anvil-role-btn) .rec-dot { box-shadow: none; }
+.ui :focus-visible { outline: 3px solid color-mix(in srgb, var(--c-brand-2) 60%, transparent); outline-offset: 2px; }
+
+/* cards + grouped lists: 16 px corners, hairlines instead of borders, soft elevation */
+.ui-card { border: 0; border-radius: var(--radius-lg); box-shadow: var(--shadow); }
+.ui-item, .ap-card, .st-clips label { border: 0; border-radius: var(--radius-lg); box-shadow: var(--shadow); }
+.ui-list { gap: 8px; }
+.ui-empty { border: 0; background: var(--c-surface); border-radius: var(--radius-lg); box-shadow: var(--shadow); }
+.ui-stat b { font-weight: 800; letter-spacing: -.035em; }
+.vb-section-title { font: 600 .8125rem/1.3 var(--font-body); text-transform: uppercase; letter-spacing: .02em; color: var(--c-muted); }
+.ui-skel { border-radius: var(--radius-lg); }
+
+/* inputs: filled rounded fields, focus ring in system blue */
+.ui input[type=text], .ui input[type=email], .ui input[type=password], .ui input[type=search], .ui input[type=number], .ui input[type=url],
+.ui input[type=tel], .ui input[type=date], .ui input[type=time], .ui input[type=datetime-local], .ui select, .ui textarea {
+  border-radius: var(--radius-sm); border: 1px solid var(--c-line); background: var(--c-surface); min-height: 44px; }
+.ui input:not([type=checkbox]):not([type=radio]):focus, .ui select:focus, .ui textarea:focus { border-color: var(--c-brand-2);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--c-brand-2) 22%, transparent); }
+.ui-check input { accent-color: var(--c-brand-2); }
+.ui-choice span { border-radius: var(--radius); }
+.ui-choice input:checked + span { border-color: var(--c-brand-2); background: var(--c-brand-soft); }
+.ui-error, .ui-note, .anvil-role-msg-error, .anvil-role-msg-note { border-radius: var(--radius); }
+
+/* segmented controls + tabs */
+.ui-seg { border: 0; background: var(--c-fill); border-radius: 10px; padding: 2px; }
+.ui-seg button { border-radius: 8px; color: var(--c-ink); font-weight: 500; min-height: 32px; }
+.ui-seg button.on, .ui .anvil-role-seg.anvil-role-on > button { background: var(--c-surface); color: var(--c-ink); font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .12), 0 0 0 .5px rgba(0, 0, 0, .04); }
+:root[data-theme="dark"] .ui-seg button.on { background: #636366; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ui-seg button.on { background: #636366; } }
+.ui-tabs { border-bottom: var(--hairline) solid var(--c-line); gap: 2px; }
+.ui-tabs a, .ui-tabs button { font-weight: 600; color: var(--c-muted); border-bottom-width: 2px; min-height: 44px; }
+.ui-tabs .on { color: var(--c-link); border-bottom-color: var(--c-brand-2); }
+
+/* badges: capsules */
+.ui-badge, .anvil-role-badge { border-radius: 999px; padding: 3px 9px; }
+.ui-badge.brand, .anvil-role-badge.anvil-role-badge-brand { color: var(--c-link); }
+.ui-avatar { border-radius: 50%; color: var(--c-link); }
+
+/* toasts: dark capsule HUD; dialogs: 28 px sheets on a dimmed backdrop */
+.ui-toast { background: rgba(28, 28, 30, .92); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); border-radius: 999px; padding: 12px 20px; }
+.ui-toast.error { background: var(--c-rec); }
+.ui-toast.ok { background: #1f7a35; }
+.ui-modal-wrap { background: rgba(0, 0, 0, .36); }
+.ui-modal { border-radius: 28px; box-shadow: var(--shadow-lg); }
+.anvil-modal-dialog .modal-content, .anvil-modal-content { border: 0; border-radius: 28px; box-shadow: var(--shadow-lg); background: var(--c-surface); color: var(--c-ink); }
+.anvil-role-dlg-title { font-weight: 700; letter-spacing: -.022em; }
+@media (max-width: 720px) { .ui-modal { border-radius: 22px; } }
+
+/* studio (home) + apps: recording red stays on the record bits only; banners become quiet tinted panels */
+.st-banner { background: linear-gradient(135deg, #e5f1ff, #f5f5f7 70%); }
+.st-banner::before { display: none; }
+.st-banner b, .anvil-role-st-banner-title { color: var(--c-ink); }
+:root[data-theme="dark"] .st-banner { background: linear-gradient(135deg, #0b2440, #1c1c1e 70%); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .st-banner { background: linear-gradient(135deg, #0b2440, #1c1c1e 70%); } }
+.st-ava { border-radius: 50%; background-image: linear-gradient(#3a3a3c, #1c1c1e); border-color: var(--c-surface); }
+.st-menu { border: 0; border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
+.st-badge { border: 0; border-radius: var(--radius); background: var(--c-surface-2); }
+.ap-hero { border-radius: var(--radius-xl); }
+.ap-new, .anvil-role-ap-new > button { border-radius: var(--radius-lg); border-width: 1.5px; }
+.ap-emo, .anvil-role-ap-emo { border-radius: 14px; }
+.vb-thumb { border-radius: var(--radius); }
+.ytf .ytf-frame { border-radius: var(--radius-lg); border: 0; }
+.vb-prompter { border-radius: var(--radius-lg); }
+
+/* engine screens keep their tools; only corners and hairlines follow the theme */
+.ed-rt, .ed-rtrow { border-radius: var(--radius); }
+
+/* recording bits keep the recording red; former classic-blue accents become system blue */
+.rc-head h1 .vb-rec-dot, .lp-dot { color: var(--c-rec); }
+.vb-meter > i { background: linear-gradient(90deg, #34c759, #ffcc00 70%, var(--c-rec)); }
+.vb-status.edited { background: var(--c-btn-primary); } .vb-status.published { background: #1f7a35; }
+.ed-fr.open { border-color: var(--c-brand-2); box-shadow: 0 0 0 1px var(--c-brand-2) inset; }
+.ed-focus i { box-shadow: 0 0 0 2px var(--c-brand-2); }
+.ed-words span.sel { background: var(--c-btn-primary); color: #fff; }
+
+@media (max-width: 480px) {
+  .ui-header-in { padding: 0 14px; gap: 8px; }
+  .vb-logo { font-size: .98rem; }
+  .ui-header :is(.ui-btn, a.anvil-role-btn) { padding: 7px 10px; font-size: .84rem; }
+  .ui-header-right .ui-row { gap: 2px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.ui-btn, .anvil-role-btn > button, a.anvil-role-btn):active:not(:disabled) { transform: none; }
 }

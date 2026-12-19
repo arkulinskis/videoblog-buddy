@@ -1,11 +1,218 @@
 <anvil-form layout="VideoBlog_Buddy.Layouts.Shell">
   <anvil-block slot="content">
-    <div class="lp">
+    <style>
+/* Landing restyle C: handbook style 12, Apple Native / Platform-native. Tokens (--lpc-*), header, footer and tab bar
+   now live in theme/assets/app.css for the whole app (light palette A, dark palette B); only the landing composition is here. */
+
+/* Page base */
+.lpc-root { font: 400 1.0625rem/1.47 var(--lpc-font); color: var(--lpc-text); letter-spacing: -.01em; background: var(--lpc-bg); }
+.lpc-root :is(h1, h2, h3) { font-family: var(--lpc-font-display); color: var(--lpc-text); text-transform: none; }
+.lpc-root .ui-wrap { max-width: 1120px; padding: 0 var(--lpc-margin); }
+.lpc-root p { color: inherit; }
+.lpc-root .muted { color: var(--lpc-label-2); }
+.lpc-root a { color: var(--lpc-link); }
+.lpc-root :focus-visible { outline: 3px solid var(--lpc-primary); outline-offset: 3px; border-radius: 8px; }
+
+/* Buttons: iOS filled (large label) and gray tinted */
+.lpc-root .ui-btn { font: 600 1rem/1.2 var(--lpc-font); letter-spacing: -.01em; border-radius: var(--lpc-r-ctl); border: 0; background: var(--lpc-fill); color: var(--lpc-link); box-shadow: none; text-shadow: none; min-height: 50px; padding: 13px 22px; transition: opacity var(--lpc-dur) ease, transform var(--lpc-dur) ease; }
+.lpc-root .ui-btn.lg { font-size: 1.1875rem; font-weight: 700; min-height: 54px; padding: 14px 26px; }
+.lpc-root .ui-btn.primary { background: var(--lpc-primary); color: #fff; }
+.lpc-root .ui-btn:hover, .lpc-root .ui-btn.primary:hover { filter: none; opacity: .86; border: 0; box-shadow: none; }
+.lpc-root .ui-btn:active { transform: scale(.98); opacity: .7; }
+.lpc-root .ui-btn .ic-arrow { width: 16px; height: 16px; }
+.lpc-root .lp-dot { color: var(--lpc-rec); }
+
+/* HERO: large title + a native studio window */
+.lpc-root .lp-top { background: transparent; border: 0; }
+.lpc-root .lp-hero { padding: 56px 0 24px; }
+.lpc-root .lp-hero .ui-wrap { display: grid; grid-template-columns: minmax(0, .88fr) minmax(0, 1.12fr); gap: 48px; align-items: center; padding-top: 0; padding-bottom: 0; }
+/* design-ok: kicker-eyebrow (sentence-case App Store-style icon row with the browsers line, not an uppercase eyebrow) */
+.lpc-kicker { display: inline-flex; align-items: center; gap: 10px; margin: 0 0 18px; font: 600 .875rem/1.2 var(--lpc-font); color: var(--lpc-label-2); }
+.lpc-kicker img { width: 34px; height: 34px; border-radius: 9px; box-shadow: 0 0 0 .5px var(--lpc-sep), 0 2px 6px rgba(0, 0, 0, .12); } /* design-ok: kicker-eyebrow */
+.lpc-root .lp-hero h1 { font: 800 clamp(2.6rem, 5vw, 4.1rem)/1.02 var(--lpc-font-display); letter-spacing: -.04em; margin: 0 0 20px; max-width: none; }
+.lpc-root .lp-hero h1 em { font-style: normal; color: var(--lpc-primary); background: none; padding: 0; border-radius: 0; box-shadow: none; white-space: nowrap; }
+.lpc-root .lp-lead { font-size: 1.1875rem; line-height: 1.45; color: var(--lpc-label-2); max-width: 30em; margin: 0 0 28px; }
+.lpc-root .lp-cta { gap: 12px; }
+/* proof as an inset grouped list */
+.lpc-root .lp-proof { margin: 28px 0 0; display: grid; gap: 0; max-width: 420px; background: var(--lpc-surface); border-radius: var(--lpc-r-card); box-shadow: var(--lpc-shadow); overflow: hidden; color: var(--lpc-text); font-size: .9375rem; }
+.lpc-root .lp-proof span { display: flex; align-items: center; gap: 12px; padding: 11px 16px; position: relative; }
+.lpc-root .lp-proof span + span::before { content: ""; position: absolute; top: 0; left: 52px; right: 0; border-top: .5px solid var(--lpc-sep); }
+.lpc-root .lp-proof .ic { width: 26px; height: 26px; padding: 5px; border-radius: 7px; color: #fff; background: #fff; -webkit-mask: none; mask: none; position: relative; flex: none; }
+.lpc-root .lp-proof span:nth-child(1) .ic { background: #34C759; } .lpc-root .lp-proof span:nth-child(2) .ic { background: #007AFF; } .lpc-root .lp-proof span:nth-child(3) .ic { background: #8E8E93; }
+.lpc-root .lp-proof .ic::after { content: ""; position: absolute; inset: 6px; background: #fff; -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat; }
+
+/* the studio window */
+.lpc-stagewrap { position: relative; padding: 0 0 36px; }
+.lpc-window { background: var(--lpc-surface); border-radius: var(--lpc-r-win); box-shadow: var(--lpc-win-shadow); overflow: hidden; }
+.lpc-titlebar { display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 14px; background: var(--lpc-bg); border-bottom: .5px solid var(--lpc-sep); }
+.lpc-lights { display: flex; gap: 8px; flex: none; }
+.lpc-lights i { width: 12px; height: 12px; border-radius: 50%; background: #FF5F57; box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .15); }
+.lpc-lights i:nth-child(2) { background: #FEBC2E; } .lpc-lights i:nth-child(3) { background: #28C840; }
+.lpc-wintitle { font: 600 .8125rem/1.2 var(--lpc-font); color: var(--lpc-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lpc-seg { display: inline-grid; grid-auto-flow: column; gap: 2px; padding: 2px; border-radius: 8px; background: var(--lpc-fill); margin-left: auto; }
+.lpc-seg span { font: 500 .75rem/1 var(--lpc-font); padding: 6px 12px; border-radius: 6px; color: var(--lpc-text); }
+.lpc-seg span.lpc-on { background: var(--lpc-surface); box-shadow: 0 1px 3px rgba(0, 0, 0, .14), 0 0 0 .5px rgba(0, 0, 0, .06); font-weight: 600; }
+.lpc-recpill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 999px; background: var(--lpc-rec); color: #fff; font: 600 .75rem/1 var(--lpc-font); flex: none; }
+.lpc-recpill i { width: 8px; height: 8px; border-radius: 50%; background: #fff; }
+.lpc-winbody { display: grid; grid-template-columns: 168px minmax(0, 1fr); min-height: 0; }
+.lpc-side { background: var(--lpc-bg); border-right: .5px solid var(--lpc-sep); padding: 12px 8px; display: grid; gap: 2px; align-content: start; }
+.lpc-side b { font: 600 .6875rem/1 var(--lpc-font); color: var(--lpc-label-2); padding: 10px 8px 6px; letter-spacing: 0; }
+.lpc-side span { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 7px; font: 500 .8125rem/1.2 var(--lpc-font); color: var(--lpc-text); }
+.lpc-side span.lpc-on { background: var(--lpc-tint); color: var(--lpc-link); font-weight: 600; }
+.lpc-side .ic { width: 16px; height: 16px; color: var(--lpc-primary); }
+.lpc-side .lpc-dotapp { width: 16px; height: 16px; border-radius: 5px; background: #34C759; flex: none; }
+.lpc-main { padding: 14px; display: grid; gap: 12px; min-width: 0; }
+/* the live HeroPlayer, reframed as the editor's preview */
+.lpc-root .lp-watch { background: transparent; border: 0; border-radius: 10px; box-shadow: none; overflow: hidden; }
+.lpc-root .lp-watch .bar, .lpc-root .lp-watch .side, .lpc-root .lp-watch .meta { display: none; }
+.lpc-root .lp-watch .grid { display: block; padding: 0; }
+.lpc-root .lp-watch canvas { border-radius: 10px 10px 0 0; }
+.lpc-root .lp-watch .prog { height: 3px; background: var(--lpc-fill); border-radius: 0 0 3px 3px; overflow: hidden; }
+.lpc-root .lp-watch .prog i { background: var(--lpc-rec); }
+.lpc-tools { display: flex; align-items: center; gap: 10px; font: 500 .75rem/1 var(--lpc-font); color: var(--lpc-label-2); font-variant-numeric: tabular-nums; }
+.lpc-tools .lpc-sp { flex: 1; }
+.lpc-tools .lpc-chip { padding: 5px 9px; border-radius: 6px; background: var(--lpc-tint); color: var(--lpc-link); font-weight: 600; }
+.lpc-wave { display: flex; align-items: center; gap: 2px; height: 34px; padding: 0 8px; border-radius: 8px; background: var(--lpc-bg); overflow: hidden; }
+.lpc-wave i { flex: 1; min-width: 2px; border-radius: 2px; background: var(--lpc-primary); }
+.lpc-wave i.lpc-cut { background: repeating-linear-gradient(135deg, var(--lpc-accent) 0 2px, transparent 2px 5px); opacity: .55; height: 100% !important; }
+.lpc-words { display: flex; flex-wrap: wrap; gap: 6px; }
+.lpc-words span { font: 500 .8125rem/1 var(--lpc-font); padding: 6px 9px; border-radius: 7px; background: var(--lpc-bg); color: var(--lpc-text); }
+.lpc-words span.lpc-x { color: var(--lpc-label-2); text-decoration: line-through; background: transparent; box-shadow: inset 0 0 0 1px var(--lpc-sep); }
+/* the vertical Short on a phone, overlapping the window */
+.lpc-phone { position: absolute; right: -22px; bottom: 0; width: 132px; aspect-ratio: 9 / 19.5; padding: 6px; border-radius: 26px; background: #1D1D1F; box-shadow: 0 0 0 1px #3A3A3C, 0 18px 44px rgba(0, 0, 0, .3); }
+.lpc-phone-in { position: relative; height: 100%; border-radius: 21px; overflow: hidden; background: #0B0B0C; display: grid; grid-template-rows: 1fr 1fr; }
+.lpc-phone-in::before { content: ""; position: absolute; top: 6px; left: 50%; width: 38px; height: 11px; transform: translateX(-50%); border-radius: 8px; background: #000; z-index: 2; }
+.lpc-ph-screen { background: #F5F5F7; margin: 22px 6px 3px; border-radius: 6px; padding: 7px; display: grid; gap: 4px; align-content: start; }
+.lpc-ph-screen i { display: block; height: 5px; border-radius: 3px; background: #D1D1D6; }
+.lpc-ph-screen i:first-child { width: 60%; height: 7px; background: #34C759; }
+.lpc-ph-screen i:nth-child(3) { width: 75%; }
+.lpc-ph-you { position: relative; margin: 3px 6px 10px; border-radius: 6px; background: linear-gradient(#3A3A3C, #2C2C2E); overflow: hidden; }
+.lpc-ph-you::before { content: ""; position: absolute; left: 50%; top: 22%; width: 30px; height: 30px; transform: translateX(-50%); border-radius: 50%; background: #8E8E93; }
+.lpc-ph-you::after { content: ""; position: absolute; left: 50%; bottom: -14px; width: 64px; height: 44px; transform: translateX(-50%); border-radius: 50% 50% 0 0; background: #8E8E93; }
+.lpc-ph-cap { position: absolute; left: 8px; right: 8px; top: 49%; z-index: 2; text-align: center; font: 800 .625rem/1.15 var(--lpc-font); color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .8); }
+.lpc-ph-cap b { color: #FFD60A; }
+.lpc-ph-bar { position: absolute; left: 0; bottom: 0; height: 3px; width: 62%; background: #FF3B30; z-index: 2; }
+
+/* SECTIONS: left-aligned large section titles, grouped content */
+.lpc-root .lp-section { padding: var(--lpc-section) 0 0; }
+.lpc-root .lp-tight { padding-top: var(--lpc-section); }
+.lpc-root .lp-section:last-child { padding-bottom: 88px; }
+.lpc-root .lp-head { text-align: left; max-width: none; margin: 0 0 22px; display: flex; align-items: baseline; justify-content: space-between; gap: 8px 24px; flex-wrap: wrap; }
+.lpc-root .lp-head h2, .lpc-root .ytf h2 { font: 700 clamp(1.75rem, 3.2vw, 2.25rem)/1.12 var(--lpc-font-display); letter-spacing: -.03em; margin: 0; }
+.lpc-root .lp-head p { color: var(--lpc-label-2); font-size: 1.0625rem; margin: 0; max-width: 36em; }
+.lpc-root .ui-card { background: var(--lpc-surface); border: 0; border-radius: var(--lpc-r-card); box-shadow: var(--lpc-shadow); }
+
+/* Watch: an inset card, title + "Watch on YouTube" as a trailing link */
+.lpc-root .ytf .ytf-in { max-width: none; grid-template-columns: minmax(0, .75fr) minmax(0, 1.25fr); gap: 32px; padding: 28px; background: var(--lpc-surface); border-radius: 22px; box-shadow: var(--lpc-shadow); }
+.lpc-root .ytf .ytf-copy p { color: var(--lpc-label-2); margin: 10px 0 18px; }
+.lpc-root .ytf .ytf-link { display: inline-flex; align-items: center; gap: 8px; font: 600 1rem/1.2 var(--lpc-font); color: var(--lpc-link); text-decoration: none; padding: 10px 16px; border-radius: 999px; background: var(--lpc-tint); }
+.lpc-root .ytf .ytf-link:hover { opacity: .82; }
+.lpc-root .ytf .ytf-frame { border: 0; border-radius: 12px; box-shadow: none; }
+.lpc-root .ytf .ytf-len { border-radius: 6px; font-family: var(--lpc-font); }
+.lpc-root .ytf .ytf-note { color: var(--lpc-label-2); font-size: .8125rem; }
+.lpc-root .ytf .ytf-cover:focus-visible { outline: 3px solid var(--lpc-primary); }
+
+/* How: a segmented control over three grouped lists */
+.lpc-steptabs { display: inline-grid; grid-auto-flow: column; gap: 2px; padding: 2px; border-radius: 10px; background: var(--lpc-fill); margin: 0 0 18px; }
+.lpc-steptabs span { font: 600 .875rem/1 var(--lpc-font); padding: 9px 22px; border-radius: 8px; color: var(--lpc-text); }
+.lpc-steptabs span:first-child { background: var(--lpc-surface); box-shadow: 0 1px 3px rgba(0, 0, 0, .12), 0 0 0 .5px rgba(0, 0, 0, .05); }
+.lpc-root .lp-steps { gap: var(--lpc-gap); counter-reset: s; }
+.lpc-root .lp-step { padding: 0; border-top: 0; overflow: hidden; }
+.lpc-root .lp-step h3 { display: flex; align-items: center; gap: 12px; font: 700 1.25rem/1.2 var(--lpc-font-display); letter-spacing: -.02em; margin: 0; padding: 18px 18px 6px; }
+.lpc-root .lp-step h3::before { counter-increment: s; content: counter(s); display: grid; place-items: center; width: 30px; height: 30px; margin: 0; border-radius: 8px; background: var(--lpc-primary); color: #fff; font: 700 .9375rem/1 var(--lpc-font); }
+.lpc-root .lp-step:nth-child(1) h3::before { background: var(--lpc-rec); }
+.lpc-root .lp-step:nth-child(3) h3::before { background: #34C759; color: #0B2E14; }
+.lpc-root .lp-step > p { padding: 0 18px 14px 60px; margin: 0; font-size: .9375rem; color: var(--lpc-label-2); }
+.lpc-root .lp-step ul { list-style: none; margin: 0; padding: 0; color: var(--lpc-text); font-size: .9375rem; border-top: .5px solid var(--lpc-sep); }
+.lpc-root .lp-step li { position: relative; padding: 12px 18px 12px 60px; }
+.lpc-root .lp-step li + li::after { content: ""; position: absolute; top: 0; left: 60px; right: 0; border-top: .5px solid var(--lpc-sep); }
+.lpc-root .lp-step li::before { content: ""; position: absolute; left: 29px; top: 15px; width: 6px; height: 11px; border: solid var(--lpc-primary); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+
+/* Features: a settings-style grouped list with coloured symbol tiles */
+.lpc-root .lp-feats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--lpc-gap); background: transparent; }
+.lpc-featcol { background: var(--lpc-surface); border-radius: var(--lpc-r-card); box-shadow: var(--lpc-shadow); overflow: hidden; align-self: start; }
+.lpc-root .lp-feature { grid-template-columns: 36px minmax(0, 1fr); gap: 2px 14px; padding: 14px 18px; border-top: 0; position: relative; }
+.lpc-root .lp-feature + .lp-feature::before { content: ""; position: absolute; top: 0; left: 68px; right: 0; border-top: .5px solid var(--lpc-sep); }
+.lpc-tile { grid-row: span 2; width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center; background: var(--lpc-primary); margin-top: 2px; }
+.lpc-root .lp-feature .lpc-tile .ic { width: 20px; height: 20px; margin: 0; color: #fff; grid-row: auto; }
+.lpc-featcol:nth-child(1) .lp-feature:nth-child(1) .lpc-tile { background: #FF3B30; }
+.lpc-featcol:nth-child(1) .lp-feature:nth-child(2) .lpc-tile { background: #FF9500; }
+.lpc-featcol:nth-child(1) .lp-feature:nth-child(3) .lpc-tile { background: #5856D6; }
+.lpc-featcol:nth-child(1) .lp-feature:nth-child(4) .lpc-tile { background: #8E8E93; }
+.lpc-featcol:nth-child(1) .lp-feature:nth-child(5) .lpc-tile { background: #007AFF; }
+.lpc-featcol:nth-child(1) .lp-feature:nth-child(6) .lpc-tile { background: #FF2D55; }
+.lpc-featcol:nth-child(2) .lp-feature:nth-child(1) .lpc-tile { background: #AF52DE; }
+.lpc-featcol:nth-child(2) .lp-feature:nth-child(2) .lpc-tile { background: #1D1D1F; }
+.lpc-featcol:nth-child(2) .lp-feature:nth-child(3) .lpc-tile { background: #30B0C7; }
+.lpc-featcol:nth-child(2) .lp-feature:nth-child(4) .lpc-tile { background: #34C759; }
+.lpc-featcol:nth-child(2) .lp-feature:nth-child(5) .lpc-tile { background: #FF9500; }
+.lpc-featcol:nth-child(2) .lp-feature:nth-child(6) .lpc-tile { background: #636366; }
+.lpc-root .lp-feature h3 { margin: 0; font: 600 1.0625rem/1.3 var(--lpc-font); letter-spacing: -.015em; }
+.lpc-root .lp-feature p { margin: 0; color: var(--lpc-label-2); font-size: .9375rem; line-height: 1.42; }
+
+/* Made for: three widgets */
+.lpc-root .lp-who { gap: var(--lpc-gap); }
+.lpc-root .lp-who .ui-card { padding: 20px; border-radius: 22px; display: grid; gap: 6px; align-content: start; min-height: 168px; }
+.lpc-root .lp-who h3 { font: 700 1.25rem/1.2 var(--lpc-font-display); letter-spacing: -.02em; margin: 0; }
+.lpc-root .lp-who p { margin: 0; font-size: .9375rem; color: var(--lpc-label-2); }
+.lpc-wglyph { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--lpc-tint); margin-bottom: 8px; }
+.lpc-wglyph .ic { width: 20px; height: 20px; color: var(--lpc-link); }
+
+/* FAQ: one inset grouped list, disclosure chevrons */
+.lpc-root .lp-faq { max-width: none; margin: 0; gap: 0; background: var(--lpc-surface); border-radius: var(--lpc-r-card); box-shadow: var(--lpc-shadow); overflow: hidden; }
+.lpc-root .lp-faq details { background: transparent; border: 0; border-radius: 0; padding: 0 18px; position: relative; }
+.lpc-root .lp-faq details + details::before { content: ""; position: absolute; top: 0; left: 18px; right: 0; border-top: .5px solid var(--lpc-sep); }
+.lpc-root .lp-faq summary { font: 500 1.0625rem/1.35 var(--lpc-font); padding: 15px 0; align-items: center; }
+.lpc-root .lp-faq summary::after { content: ""; width: 8px; height: 8px; flex: none; border: solid var(--lpc-accent); border-width: 0 2px 2px 0; transform: rotate(-45deg); transition: transform var(--lpc-dur) ease; margin-right: 4px; }
+.lpc-root .lp-faq details[open] summary::after { content: ""; transform: rotate(45deg); }
+.lpc-root .lp-faq details p { color: var(--lpc-label-2); font-size: .9375rem; margin: 0 0 16px; max-width: 62ch; }
+
+/* Closing band: a bottom sheet with a grabber */
+.lpc-root .lp-band { position: relative; display: grid; justify-items: center; text-align: center; gap: 18px; background: var(--lpc-surface); color: var(--lpc-text); border-radius: 28px; padding: 40px 28px 34px; box-shadow: var(--lpc-shadow); }
+.lpc-root .lp-band::before { content: ""; position: absolute; top: 9px; left: 50%; width: 38px; height: 5px; transform: translateX(-50%); border-radius: 3px; background: var(--lpc-fill); }
+.lpc-root .lp-band h2 { color: var(--lpc-text); font: 700 clamp(1.6rem, 3vw, 2.1rem)/1.15 var(--lpc-font-display); letter-spacing: -.03em; margin: 0 0 6px; }
+.lpc-root .lp-band p { color: var(--lpc-label-2); opacity: 1; margin: 0; }
+.lpc-root .lp-band .ui-btn { background: var(--lpc-primary); color: #fff; border: 0; min-width: min(320px, 100%); }
+
+/* compact widths: the sidebar collapses, the phone tucks in, lists stack */
+.lpc-tools, .lpc-wave, .lpc-words { margin-right: 96px; }
+.lpc-root .lp-cta .ui-btn:not(.primary) { font-size: 1.0625rem; font-weight: 600; padding: 14px 20px; }
+@media (max-width: 1080px) { .lpc-phone { right: -8px; width: 108px; } .lpc-tools, .lpc-wave, .lpc-words { margin-right: 92px; } }
+@media (max-width: 900px) {
+  .lpc-root .lp-hero { padding-top: 32px; }
+  .lpc-root .lp-hero .ui-wrap { grid-template-columns: minmax(0, 1fr); gap: 36px; }
+  .lpc-root .lp-steps, .lpc-root .lp-who, .lpc-root .lp-feats { grid-template-columns: minmax(0, 1fr); }
+  .lpc-root .lp-feats { gap: var(--lpc-gap); }
+  .lpc-root .ytf .ytf-in { grid-template-columns: minmax(0, 1fr); padding: 20px; }
+  .lpc-root { --lpc-section: 52px; }
+}
+@media (max-width: 640px) {
+  .lpc-winbody { grid-template-columns: minmax(0, 1fr); }
+  .lpc-side { display: none; }
+  .lpc-wintitle { display: none; }
+  .lpc-phone { display: none; }
+  .lpc-tools, .lpc-wave, .lpc-words { margin-right: 0; }
+  .lpc-stagewrap { padding-bottom: 0; }
+  .lpc-root .lp-hero h1 { font-size: clamp(2.4rem, 11vw, 3rem); }
+  .lpc-root .lp-cta .ui-btn { width: 100%; }
+  .lpc-root .lp-proof { max-width: none; }
+  .lpc-steptabs { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .lpc-steptabs span { padding: 9px 8px; text-align: center; }
+  .lpc-root .lp-step > p, .lpc-root .lp-step li { padding-left: 52px; }
+  .lpc-root .lp-step li::before { left: 24px; }
+  .lpc-root .lp-step li + li::after { left: 52px; }
+  .lpc-root .lp-band { padding: 36px 20px 26px; }
+}
+@media (prefers-reduced-motion: reduce) { .lpc-root *, .lpc-root *::after { transition: none !important; } }
+    </style>
+    <div class="lp lpc-root">
       <div class="lp-top">
         <section class="lp-hero">
           <div class="ui-wrap">
-            <div>
-              <h1>Record it. Edit it. <em>Broadcast</em> it.</h1>
+            <div class="lpc-hero-copy">
+              <!-- design-ok: kicker-eyebrow -->
+              <p class="lpc-kicker"><img src="_/theme/icon.svg" alt="" width="34" height="34">Works in Chrome, Edge, Firefox and Safari</p>
+              <h1>Record it.<br class="lpc-br"> Edit it.<br class="lpc-br"> <em>Broadcast</em> it.</h1>
               <p class="lp-lead">For people who build apps: VideoBlog Buddy records your screen and camera in the browser, turns your takes into YouTube videos and vertical Shorts and Reels, and writes the title, description and chapters for you. Show the world what you're building.</p>
               <div class="lp-cta" anvil:name="guest_cta">
                 <a class="ui-btn primary lg" href="#auth/signup">Start your channel, free <i class="ic ic-arrow"></i></a>
@@ -17,7 +224,41 @@
               </div>
               <div class="lp-proof"><span><i class="ic ic-check"></i>Free</span><span><i class="ic ic-check"></i>Nothing to install</span><span><i class="ic ic-check"></i>Recordings never leave your computer</span></div>
             </div>
-            <anvil-component type="VideoBlog_Buddy.Components.HeroPlayer" name="hero"></anvil-component>
+            <div class="lpc-stagewrap">
+              <div class="lpc-window">
+                <div class="lpc-titlebar" aria-hidden="true">
+                  <span class="lpc-lights"><i></i><i></i><i></i></span>
+                  <span class="lpc-wintitle">Pocket Garden in 40 seconds</span>
+                  <span class="lpc-seg"><span>Record</span><span class="lpc-on">Edit</span><span>Publish</span></span>
+                  <span class="lpc-recpill"><i></i>Record</span>
+                </div>
+                <div class="lpc-winbody">
+                  <div class="lpc-side" aria-hidden="true">
+                    <b>Studio</b>
+                    <span><i class="ic ic-record"></i>Record</span>
+                    <span class="lpc-on"><i class="ic ic-scissors"></i>Edit</span>
+                    <span><i class="ic ic-upload"></i>Publish</span>
+                    <span><i class="ic ic-kanban"></i>Planner</span>
+                    <b>Your apps</b>
+                    <span><i class="lpc-dotapp"></i>Pocket Garden</span>
+                  </div>
+                  <div class="lpc-main">
+                    <anvil-component type="VideoBlog_Buddy.Components.HeroPlayer" name="hero"></anvil-component>
+                    <div class="lpc-tools" aria-hidden="true"><span>0:12 / 0:40</span><span class="lpc-sp"></span><span class="lpc-chip">Remove pauses</span><span>16:9</span></div>
+                    <div class="lpc-wave" aria-hidden="true"><i style="height:40%"></i><i style="height:70%"></i><i style="height:55%"></i><i style="height:85%"></i><i style="height:45%"></i><i class="lpc-cut"></i><i class="lpc-cut"></i><i style="height:60%"></i><i style="height:90%"></i><i style="height:50%"></i><i style="height:75%"></i><i style="height:35%"></i><i style="height:65%"></i><i class="lpc-cut"></i><i style="height:80%"></i><i style="height:55%"></i><i style="height:70%"></i><i style="height:40%"></i><i style="height:88%"></i><i style="height:52%"></i><i class="lpc-cut"></i><i class="lpc-cut"></i><i style="height:62%"></i><i style="height:78%"></i><i style="height:44%"></i><i style="height:68%"></i><i style="height:58%"></i><i style="height:36%"></i></div>
+                    <div class="lpc-words" aria-hidden="true"><span>This</span><span>is</span><span class="lpc-x">um</span><span>Pocket</span><span>Garden.</span><span class="lpc-x">uh</span><span>Water</span><span>your</span><span>plants</span><span>on</span><span>time.</span></div>
+                  </div>
+                </div>
+              </div>
+              <div class="lpc-phone" aria-hidden="true">
+                <div class="lpc-phone-in">
+                  <div class="lpc-ph-screen"><i></i><i></i><i></i><i></i></div>
+                  <div class="lpc-ph-you"></div>
+                  <div class="lpc-ph-cap">Water your <b>plants</b></div>
+                  <span class="lpc-ph-bar"></span>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
       </div>
@@ -47,6 +288,7 @@
       <section class="lp-section" id="how">
         <div class="ui-wrap">
           <div class="lp-head"><h2>From idea to upload in one place</h2><p>No video skills needed. If you can click Record, you can make a channel.</p></div>
+          <div class="lpc-steptabs" aria-hidden="true"><span>Record</span><span>Edit</span><span>Publish</span></div>
           <div class="lp-steps">
             <div class="ui-card lp-step"><h3>Record</h3><p class="muted">Your screen with your face in a bubble, or just the camera.</p><ul><li>Teleprompter that scrolls as you talk</li><li>Chapter markers with one key</li><li>Pause, retake, keep the best</li></ul></div>
             <div class="ui-card lp-step"><h3>Edit</h3><p class="muted">Trim, cut the pauses, zoom where you clicked, edit by deleting words.</p><ul><li>Captions written on your computer</li><li>One click from 16:9 to 9:16</li><li>Free music made by the app</li></ul></div>
@@ -57,38 +299,42 @@
 
       <section class="lp-section lp-tight">
         <div class="ui-wrap">
-          <div class="lp-head"><h2>Everything a screen recorder should do</h2><p>And the parts after recording that usually take all evening.</p></div>
+          <div class="lp-head"><h2>Twelve tools in the studio</h2><p>A screen recorder, and the parts after recording that usually take all evening.</p></div>
           <div class="lp-feats">
-            <div class="lp-feature"><i class="ic ic-record"></i><h3>Screen + camera bubble</h3><p>Record a tab, a window or the whole screen with your face in the corner. The camera is saved separately, so you can move or hide the bubble later.</p></div>
-            <div class="lp-feature"><i class="ic ic-scroll"></i><h3>Teleprompter</h3><p>Write the script once. It scrolls in the recorder and in a floating window that stays on top of the tab you're showing.</p></div>
-            <div class="lp-feature"><i class="ic ic-zoom"></i><h3>Zooms on your clicks</h3><p>With the browser extension, every click is remembered and the editor zooms in on it smoothly. Demos people can actually read.</p></div>
-            <div class="lp-feature"><i class="ic ic-scissors"></i><h3>Remove pauses</h3><p>One button finds the silences and cuts them, with a little air left around your words. Undo is always there.</p></div>
-            <div class="lp-feature"><i class="ic ic-text"></i><h3>Captions + edit by words</h3><p>Speech-to-text runs on your computer. Cut a sentence by selecting its words, remove every “um” in one click, download the .srt.</p></div>
-            <div class="lp-feature"><i class="ic ic-upload"></i><h3>Straight to YouTube</h3><p>Upload the video, thumbnail and captions to your channel from the publish kit: private, unlisted, public or scheduled.</p></div>
-            <div class="lp-feature"><i class="ic ic-wand"></i><h3>A writing partner</h3><p>Hook lab, a script check-up, release notes turned into a script, and ready prompts for your favourite AI chat.</p></div>
-            <div class="lp-feature"><i class="ic ic-phone"></i><h3>Shorts and Reels too</h3><p>Make a vertical version of any video: screen on top, you below, red progress bar. Same takes, no re-recording.</p></div>
-            <div class="lp-feature"><i class="ic ic-image"></i><h3>Thumbnail maker</h3><p>Big words, your face, a frame from the video. Five layouts, sized and compressed for YouTube.</p></div>
-            <div class="lp-feature"><i class="ic ic-rocket"></i><h3>Publish kit</h3><p>Title ideas, a description with chapters from your markers, tags, hashtags, a pinned comment and an upload checklist.</p></div>
-            <div class="lp-feature"><i class="ic ic-kanban"></i><h3>Planner per app</h3><p>Add the apps you're building. Get video ideas for each, with a script already written, and move them from idea to published.</p></div>
-            <div class="lp-feature"><i class="ic ic-lock"></i><h3>Private by design</h3><p>Videos are recorded, edited and exported on your computer. Only the plan and the words are saved to your account.</p></div>
+            <div class="lpc-featcol">
+              <div class="lp-feature"><span class="lpc-tile"><i class="ic ic-record"></i></span><h3>Screen + camera bubble</h3><p>Record a tab, a window or the whole screen with your face in the corner. The camera is saved separately, so you can move or hide the bubble later.</p></div>
+              <div class="lp-feature"><span class="lpc-tile"><i class="ic ic-scroll"></i></span><h3>Teleprompter</h3><p>Write the script once. It scrolls in the recorder and in a floating window that stays on top of the tab you're showing.</p></div>
+              <div class="lp-feature"><span class="lpc-tile"><i class="ic ic-zoom"></i></span><h3>Zooms on your clicks</h3><p>With the browser extension, every click is remembered and the editor zooms in on it smoothly. Demos people can actually read.</p></div>
+              <div class="lp-feature"><span class="lpc-tile"><i class="ic ic-scissors"></i></span><h3>Remove pauses</h3><p>One button finds the silences and cuts them, with a little air left around your words. Undo is always there.</p></div>
+              <div class="lp-feature"><span class="lpc-tile"><i class="ic ic-text"></i></span><h3>Captions + edit by words</h3><p>Speech-to-text runs on your computer. Cut a sentence by selecting its words, remove every “um” in one click, download the .srt.</p></div>
+              <div class="lp-feature"><span class="lpc-tile"><i class="ic ic-upload"></i></span><h3>Straight to YouTube</h3><p>Upload the video, thumbnail and captions to your channel from the publish kit: private, unlisted, public or scheduled.</p></div>
+            </div>
+            <div class="lpc-featcol">
+              <div class="lp-feature"><span class="lpc-tile"><i class="ic ic-wand"></i></span><h3>A writing partner</h3><p>Hook lab, a script check-up, release notes turned into a script, and ready prompts for your favourite AI chat.</p></div>
+              <div class="lp-feature"><span class="lpc-tile"><i class="ic ic-phone"></i></span><h3>Shorts and Reels too</h3><p>Make a vertical version of any video: screen on top, you below, red progress bar. Same takes, no re-recording.</p></div>
+              <div class="lp-feature"><span class="lpc-tile"><i class="ic ic-image"></i></span><h3>Thumbnail maker</h3><p>Big words, your face, a frame from the video. Five layouts, sized and compressed for YouTube.</p></div>
+              <div class="lp-feature"><span class="lpc-tile"><i class="ic ic-rocket"></i></span><h3>Publish kit</h3><p>Title ideas, a description with chapters from your markers, tags, hashtags, a pinned comment and an upload checklist.</p></div>
+              <div class="lp-feature"><span class="lpc-tile"><i class="ic ic-kanban"></i></span><h3>Planner per app</h3><p>Add the apps you're building. Get video ideas for each, with a script already written, and move them from idea to published.</p></div>
+              <div class="lp-feature"><span class="lpc-tile"><i class="ic ic-lock"></i></span><h3>Private by design</h3><p>Videos are recorded, edited and exported on your computer. Only the plan and the words are saved to your account.</p></div>
+            </div>
           </div>
         </div>
       </section>
 
       <section class="lp-section lp-tight">
         <div class="ui-wrap">
-          <div class="lp-head"><h2>Made for</h2></div>
+          <div class="lp-head"><h2>Made for indie makers, small teams and devlog creators</h2></div>
           <div class="lp-who">
-            <div class="ui-card"><h3>Indie makers</h3><p class="muted">Show your side project in 60 seconds and post it everywhere.</p></div>
-            <div class="ui-card"><h3>Small teams</h3><p class="muted">Release notes, tutorials and bug reports as videos your users watch.</p></div>
-            <div class="ui-card"><h3>Devlog creators</h3><p class="muted">Build in public: one take a day, edited in minutes.</p></div>
+            <div class="ui-card"><span class="lpc-wglyph"><i class="ic ic-rocket"></i></span><h3>Indie makers</h3><p class="muted">Show your side project in 60 seconds and post it everywhere.</p></div>
+            <div class="ui-card"><span class="lpc-wglyph"><i class="ic ic-text"></i></span><h3>Small teams</h3><p class="muted">Release notes, tutorials and bug reports as videos your users watch.</p></div>
+            <div class="ui-card"><span class="lpc-wglyph"><i class="ic ic-kanban"></i></span><h3>Devlog creators</h3><p class="muted">Build in public: one take a day, edited in minutes.</p></div>
           </div>
         </div>
       </section>
 
       <section class="lp-section lp-tight">
         <div class="ui-wrap">
-          <div class="lp-head"><h2>Questions</h2></div>
+          <div class="lp-head"><h2>Where your videos live, and other questions</h2></div>
           <div class="lp-faq">
             <details><summary>Is it free?</summary><p>Yes. Recording, editing, exporting and the publish kit are free.</p></details>
             <details><summary>Do I need to install anything?</summary><p>No. It works in Chrome, Edge, Firefox and Safari on a computer. The optional Chrome extension adds one-click tab recording and zooms on your clicks.</p></details>

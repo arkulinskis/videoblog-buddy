@@ -8,7 +8,7 @@ from . import session_guard
 
 session_guard.start()  # an expired server session reloads quietly instead of "Session expired, refresh now"
 
-LEGAL_THEME = {"accent": "#cc181e"}  # colours for the Privacy & Terms page (match --c-brand in app.css)
+LEGAL_THEME = {"accent": "#0071e3"}  # colours for the Privacy & Terms page (match --c-brand in app.css)
 
 legal.setup(LEGAL_THEME)
 vb.setup()

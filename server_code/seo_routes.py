@@ -59,7 +59,90 @@ SEO = {
   ]
  ],
  "site": "https://videoblog.arvifun.com",
- "updated": "2026-12-18",
+ "guides": [
+  {
+   "path": "/record-screen-and-camera",
+   "title": "How to record your screen and camera at the same time",
+   "description": "Record a clear screen video with your face in the corner: sound, light, screen setup, a short script, and the edits that make a tutorial easy to watch.",
+   "intro": [
+    "A screen recording with your face in the corner is the quickest way to explain something. Viewers forgive a plain picture, but not bad sound or five minutes of setup, so spend your effort there."
+   ],
+   "sections": [
+    {
+     "h2": "Before you record",
+     "paras": [],
+     "table": {
+      "head": [
+       "Check",
+       "Do this"
+      ],
+      "rows": [
+       [
+        "Sound",
+        "Use a headset or a microphone close to your mouth, in a room with soft furniture"
+       ],
+       [
+        "Light",
+        "Face a window or a lamp; never sit with it behind you"
+       ],
+       [
+        "Screen",
+        "Close other tabs, silence notifications, enlarge the text"
+       ],
+       [
+        "Privacy",
+        "Look for names, emails and bookmarks you would not want online"
+       ],
+       [
+        "Camera",
+        "Put it at eye height, and choose a corner that hides nothing important"
+       ]
+      ]
+     }
+    },
+    {
+     "h2": "Write four lines, not a script",
+     "paras": [
+      "What will they be able to do at the end? What do they need? What are the steps? What should they try next? Say the first line in the first ten seconds."
+     ]
+    },
+    {
+     "h2": "Record in takes",
+     "paras": [
+      "Record one step at a time. When you make a mistake, stop, breathe and say the sentence again. A pause is easy to cut; a sentence that corrects itself is not."
+     ]
+    },
+    {
+     "h2": "Edit for the viewer",
+     "paras": [
+      "Remove the pauses. Zoom in when you click something small. Add a title card for each step, so people can find their place."
+     ]
+    },
+    {
+     "h2": "Do it in the browser",
+     "paras": [
+      "VideoBlog Buddy records the screen with a camera bubble, the screen alone or the camera alone. It then trims, removes pauses, zooms on clicks and adds titles, text and music. It also makes vertical versions, a thumbnail, chapters and captions. Recordings stay on your computer; only what you choose to publish goes to YouTube."
+     ]
+    }
+   ],
+   "faq": [
+    [
+     "Do I need to install software to record my screen?",
+     "No. Modern desktop browsers can record a tab, a window or the whole screen once you allow it. VideoBlog Buddy uses that."
+    ],
+    [
+     "Can I record my screen on a phone in the browser?",
+     "Usually not: phone browsers generally don't allow screen recording. Use the phone's built-in recorder, then edit on a computer."
+    ]
+   ]
+  }
+ ],
+ "hub": [
+  "ArviFun",
+  "https://arvifun.com/",
+  "Games, creative studios and apps for doing things together with friends and family."
+ ],
+ "updated": "2026-12-23",
  "icon": "icon-512.png",
  "colors": {
   "bg": "#cc181e",
@@ -144,6 +227,8 @@ def llms_txt(o):
     pages = [[g["title"], g["path"]] for g in guides()] + list(s.get("pages") or [])
     if pages:  # more pages worth reading: [title, path]
         out += ["## Pages", ""] + ["- [%s](%s%s)" % (n, o, p) for n, p in pages] + [""]
+    for sec in s.get("hub_sections") or []:
+        out += ["## %s" % sec["name"], ""] + ["- [%s](%s): %s" % (n, u, d) for n, u, d in sec["apps"]] + [""]
     if s.get("same_as"):
         out += ["## %s elsewhere" % s["name"], ""] + ["- %s" % u for u in s["same_as"]] + [""]
     if s.get("keywords"):
@@ -315,9 +400,22 @@ Questions: <a href="mailto:arkvital@outlook.com">arkvital@outlook.com</a>. A sho
        "desc": e(s["description"]), "kw": e(", ".join(s.get("keywords", []))), "o": e(o), "icon": e(s.get("icon", "og-image.png")),
        "ld": _ld(o), "style": _style(), "title": e(s["title"]), "paras": paras, "who": who,
        "dis": ("<p>%s</p>" % e(s["disambiguation"])) if s.get("disambiguation") else "",
-       "guide_block": _guide_list(o) + "\n" if guides() else "",
+       "guide_block": (_guide_list(o) + "\n" if guides() else "") + _apps_list() + _hub_link(),
        "feat_block": ("<h2>What you can do</h2><ul>%s</ul>" % feats) if feats else "",
        "faq_block": ("<h2>Questions</h2>%s" % faq) if faq else ""}
+
+
+def _apps_list():
+    """Hub sites only (from portfolio.json): plain links to every app of the hub, so crawlers find them without JavaScript."""
+    e = html.escape
+    return "".join("<h2>%s</h2><ul>%s</ul>\n" % (e(sec["name"]), "".join(
+        '<li><a href="%s">%s</a>: %s</li>' % (e(u), e(n), e(d)) for n, u, d in sec["apps"])) for sec in SEO.get("hub_sections") or [])
+
+
+def _hub_link():
+    """Apps that belong to a hub (portfolio.json): one plain link back to it."""
+    h, e = SEO.get("hub"), html.escape
+    return '<p>%s is part of <a href="%s">%s</a>: %s</p>\n' % (e(SEO["name"]), e(h[1]), e(h[0]), e(h[2])) if h else ""
 
 
 def _guide_list(o, skip=None):

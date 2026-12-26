@@ -1,7 +1,7 @@
 from anvil import *
 
 from ._anvil_designer import ProfileTemplate
-from ... import auth, router, state
+from ... import auth, lifetime, router, state
 
 
 class Profile(ProfileTemplate):
@@ -11,6 +11,7 @@ class Profile(ProfileTemplate):
         super().__init__(**properties)
         self._show_me()
         self._show_theme()
+        self._show_lifetime()
 
     def _show_me(self):
         me = state.me()
@@ -25,6 +26,17 @@ class Profile(ProfileTemplate):
         t = state.theme()
         for name, el in (("auto", self.theme_auto), ("light", self.theme_light), ("dark", self.theme_dark)):
             el.classes["on"] = name == t
+
+    def _show_lifetime(self):
+        """The one-time price: shown only once payments are switched on."""
+        self.lifetime_link.visible = lifetime.gate_on()
+        self.dom_nodes["lifetime_text"].textContent = "Lifetime access: yours" if lifetime.unlocked() else "Lifetime access"
+
+    def lifetime_click(self, event):
+        if lifetime.unlocked():
+            state.toast("You have lifetime access. Every feature is open.", "ok")
+            return
+        lifetime.offer()
 
     def theme_click(self, event):
         state.set_theme(event.currentTarget.getAttribute("data-theme-pick"))

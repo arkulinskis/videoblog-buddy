@@ -177,4 +177,37 @@
     });
     return stop;
   };
+
+  /* The landing page: pick one of the 3D shots and see it on the example recording. -> stop() */
+  VB.shotDemo = function (box) {
+    var dead = false, raf = 0, plan = null, k = 'left', t0 = 0, near = false, FROM = 12.4, LEN = 4.4, seen = new IntersectionObserver(function (es) { near = es[es.length - 1].isIntersecting; if (near) go(); });
+    box.innerHTML = '<div class="sd"><canvas width="1120" height="630" role="img" aria-label="The example app window, turned in space"></canvas><div class="ed-shots">' + VB.SHOTS.map(function (s) { return '<button data-k="' + s[0] + '" aria-pressed="false" title="' + esc(s[2]) + '"><i class="k-' + s[0] + '" aria-hidden="true"></i>' + s[1] + '</button>'; }).join('') + '</div></div>';
+    var cv = box.querySelector('canvas'), g = cv.getContext('2d');
+    function mark() { box.querySelectorAll('[data-k]').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-k') === k); }); }
+    function choose(key) {
+      k = key; mark(); t0 = 0;
+      if (plan) { plan.scenes[0].sc.shots = [{ s: FROM, e: FROM + LEN, k: k }]; go(); }
+    }
+    function draw(x) { VB.render(g, cv.width, cv.height, plan, clamp(x, 0, plan.outDur - 0.01), { noTransitions: true }); }
+    /* plays the shot once and rests on its fullest moment: motion only when asked for, or on first sight */
+    function go() { if (!raf && plan && near && !dead) raf = requestAnimationFrame(tick); }
+    function tick(n) {
+      raf = 0; if (dead) return;
+      if (!box.isConnected) { stop(); return; }
+      if (!t0) t0 = n;
+      var u = (n - t0) / 1000, rest = LEN * 0.55;
+      if (window.UI.reducedMotion() || u >= rest) { draw(FROM + rest); return; }
+      draw(FROM + u); go();
+    }
+    function stop() { dead = true; cancelAnimationFrame(raf); seen.disconnect(); }
+    box.onclick = function (e) { var b = e.target.closest('[data-k]'); if (b) choose(b.getAttribute('data-k')); };
+    VB.samplePlan().then(function (p) {
+      if (dead) return;
+      var e = JSON.parse(JSON.stringify(p.edit)), s = e.scenes[2], src = {}; src[s.take] = p.scenes[2].src;
+      e.scenes = [s]; e.watermark = ''; e.captions.on = false; e.zoom.auto = false; s.cuts = []; s.texts = []; s.zooms = []; s['in'] = 0; s.out = 40;
+      FROM = 13; plan = VB.plan(e, [p.scenes[2].take], src); choose('left'); seen.observe(cv);
+    });
+    mark();
+    return stop;
+  };
 })();

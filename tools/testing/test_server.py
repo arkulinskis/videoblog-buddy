@@ -415,6 +415,37 @@ assert call("public_config")["extension_store_url"].startswith("https://chromewe
 as_user(admin)
 assert "transcribed" in call("admin_overview") and "uploads" in call("admin_overview")
 
+# ---------------------------------------------------------------------------------- 3D shots, zoom timing, the paid extras
+as_user(ana)
+nv = ok(call("video_create", {"title": "Shots", "kind": "youtube"}))["video"]
+nt = ok(call("take_add", nv["id"], {"key": "take-shots-1", "label": "Tour", "mode": "screen", "duration": 40}))["take"]
+
+
+def with_shots(*shots, **more):
+    return dict(more, scenes=[{"id": "s1", "type": "take", "take": nt["id"], "in": 0, "out": 40, "shots": list(shots)}])
+
+
+A, B = {"s": 2, "e": 6, "k": "left"}, {"s": 10, "e": 14, "k": "orbit"}
+e = ok(call("video_update", nv["id"], {"edit": with_shots(B, A, {"s": 5, "e": 8, "k": "push"}, {"s": 20, "e": 25, "k": "barrel"}, "junk",
+                                                          zoom={"lead": 1.5, "hold": 99, "travel": "x"})}))["video"]["edit"]
+assert e["scenes"][0]["shots"] == [A, {"s": 6, "e": 8, "k": "push"}, B], "in order, not overlapping, known kinds only"
+assert e["zoom"] == {"auto": True, "level": 1.7, "lead": 1.5, "hold": 8, "travel": 0.55}
+assert ok(call("video_update", nv["id"], {"edit": with_shots()}))["video"]["edit"]["zoom"]["lead"] == 0.7, "older edits keep today's timing"
+anvil.secrets.SECRETS["stripe_secret_key"] = "sk_test_123"  # payments on: one shot is free, more need lifetime access
+ok(call("video_update", nv["id"], {"edit": with_shots(A)}))
+bad(call("video_update", nv["id"], {"edit": with_shots(A, B)}))
+del anvil.secrets.SECRETS["stripe_secret_key"]
+ok(call("video_update", nv["id"], {"edit": with_shots(A, B)}))
+anvil.secrets.SECRETS["stripe_secret_key"] = "sk_test_123"
+ok(call("video_update", nv["id"], {"edit": with_shots(A, B), "title": "Kept"}))  # a video keeps the shots it already has
+as_user(admin)
+bad(call("video_update", nv["id"], {"edit": with_shots(A)}))                    # not theirs, admin or not
+del anvil.secrets.SECRETS["stripe_secret_key"]
+as_user(ana)
+ok(call("export_logged", nv["id"], {"seconds": 3, "aspect": "9:16", "format": "mp4", "quality": "4k"}))
+assert [x["quality"] for x in T.exports.search(video=T.videos.get_by_id(nv["id"]))] == ["4k"]
+as_user(admin)
+
 # ---------------------------------------------------------------------------------- demo data: remove / reload
 ok(call("demo_remove"))
 assert M["DemoData"].state() == "removed" and not T.script_templates.search(is_demo=True) and not T.users.search(is_demo=True)

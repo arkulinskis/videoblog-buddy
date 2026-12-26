@@ -2,7 +2,7 @@ import anvil.js
 from anvil import *
 
 from ._anvil_designer import LandingTemplate
-from ... import state
+from ... import lifetime, state
 
 # The app's video on the Addanapp YouTube channel (APP_MAKER/youtube/manifest.json), shown in the Watch section.
 YT_VIDEO = "ujcl81WJMhY"
@@ -11,9 +11,9 @@ YT_HOWTO = "pYEAdEHdFEk"
 
 
 class Landing(LandingTemplate):
-    """#landing (also "About" for members): the hero is a classic watch page whose player renders the sample tour live
-    (Components/HeroPlayer, the real video engine, no video file), the Watch section (the YouTube video), how it
-    works, features, who it's for, questions. Static copy lives in the template."""
+    """#landing (also "About" for members): the example video taken apart in 3D (Components/HeroPlayer), the 3D shots to try
+    (Components/ShotDemo), what the app does, the Watch section (YouTube), questions. Both demos are the real video engine
+    playing the made-up Pocket Garden app. Static copy lives in the template."""
 
     def __init__(self, args=(), **properties):
         super().__init__(**properties)
@@ -23,6 +23,9 @@ class Landing(LandingTemplate):
         if me:
             state.set_attr(self.band_link, "href", "#record")
             anvil.js.get_dom_node(self.band_link).textContent = "Record now"
+        s = lifetime.status()
+        if s.get("gate"):   # (only once a price exists)
+            self.dom_nodes["price"].textContent = " A few extras for heavy use, such as 4K and unlimited 3D shots, cost $%s once." % s.get("price")
         self.dom_nodes["yt_cover"].addEventListener("click", self._play)
         self.dom_nodes["yt_cover_howto"].addEventListener("click", self._play_howto)
 

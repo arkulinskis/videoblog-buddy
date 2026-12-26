@@ -1270,7 +1270,7 @@
     view.innerHTML = '<div class="ui-wrap"><div class="ui-skel" style="height:460px"></div></div>';
     function q(s) { return view.querySelector(s); }
     function takeById(tid) { return D.takes.filter(function (t) { return t.id === tid; })[0]; }
-    function scene() { return E.scenes[sel]; }
+    function scene() { return E ? E.scenes[sel] : null; }   // (null while the page still loads)
     function snap() { return JSON.stringify(E); }
 
     /* ---------------- load */
@@ -2670,8 +2670,7 @@
   });
 })();
 
-/* ===== the landing page's hero player (was in web/pages/landing.html): the sample tour drawn live on a canvas, on a
-   loop, no sound. VB.heroPlayer(canvas, progressBar, once) returns stop(). Components/HeroPlayer calls it. */
+/* ===== the example video of the landing page (Components/HeroPlayer and ShotDemo show it, through vb-nd.js) */
 (function () {
   /* The example video of the landing page: a fictional app. -> Promise of its plan */
   VB.samplePlan = function () {
@@ -2689,19 +2688,5 @@
     e.scenes[2].shots = [{ s: 7.5, e: 11.4, k: 'left' }, { s: 33, e: 38, k: 'orbit' }];
     var srcs = {};
     return Promise.all(takes.map(function (t) { return VB.openTake(t, { fresh: true }).then(function (s) { srcs[t.id] = s; }); })).then(function () { return VB.plan(e, takes, srcs); });
-  };
-  VB.heroPlayer = function (canvas, prog, once) {
-    var g = canvas.getContext('2d'), start = performance.now() - 8500, raf = 0, dead = false;
-    VB.samplePlan().then(function (plan) {
-      if (dead) return;
-      (function frame(now) {
-        if (dead) return;
-        var o = once ? 14 : ((now - start) / 1000) % plan.outDur;
-        VB.render(g, canvas.width, canvas.height, plan, o, {});
-        if (prog) prog.style.width = (o / plan.outDur * 100).toFixed(2) + '%';
-        if (!once) raf = requestAnimationFrame(frame);
-      })(performance.now());
-    });
-    return function () { dead = true; cancelAnimationFrame(raf); };
   };
 })();

@@ -52,6 +52,11 @@ class Admin(AdminTemplate):
     def _templates_changed(self, **event_args):
         self._templates()
 
+    @handle("lifetime_button", "click")
+    def lifetime_button_click(self, **event_args):
+        from ...Dialogs.LifetimeSales import LifetimeSales
+        alert(LifetimeSales(), buttons=[], large=True, role="app-dialog")
+
     @handle("new_template_button", "click")
     def new_template_button_click(self, **event_args):
         from ...Dialogs.EditTemplate import EditTemplate

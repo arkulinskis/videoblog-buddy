@@ -13,7 +13,7 @@ Recordings never leave the user's computer. Classic red-and-white "broadcast you
 
 ## What it does
 
-**For visitors:** a landing page whose hero is a classic watch page playing the sample video live, how it works, features,
+**For visitors:** a landing page whose hero is the sample video taken apart in 3D (layers, live), a 3D shot picker, features,
 FAQ; the extension page (`#extension`); sign-up; feedback; Privacy & Terms.
 
 **For members:**
@@ -26,6 +26,7 @@ FAQ; the extension page (`#extension`); sign-up; feedback; Privacy & Terms.
   that scrolls when you record, floating always-on-top controls (Document Picture-in-Picture: timer, pause, marker, oops, stop,
   camera, teleprompter), keys M (marker) O (oops: flubbed a line, saying it again) P (pause) S (stop), pause/resume, restart, review each take (play it, name it,
   keep / retake / discard / download raw), import a video file as a take. Screen and camera are recorded as two files.
+  A take is saved piece by piece and offered again after a closed tab; an unplugged mic or camera and a nearly full disk are said at once.
   **Studio check** (camera modes): live light meter on your face (good / too dark / too bright / backlit, plus orange or
   blue light and "flat" tips), framing guide (thirds, eye line, headroom), a live preview of any colour look on the camera,
   and "Fix my lighting for new videos" (measures the camera and saves a default look). The camera is still recorded plain.
@@ -46,9 +47,11 @@ FAQ; the extension page (`#extension`); sign-up; feedback; Privacy & Terms.
 - **Editor** (`#edit/<id>`): scenes strip (takes + title cards; drag to reorder), the selected take's track (waveform,
   trims, cuts, zooms, text, markers, clicks, playhead): drag to select → cut it / keep only this / zoom / text; drag the
   edges to trim; click a cut to restore it. Split at playhead, Remove pauses (one take or all, adjustable), zooms made
-  automatically from recorded clicks (or adjusted by hand with a focus picker), per-scene speed, layout, camera override,
+  automatically from recorded clicks (or adjusted by hand with a focus picker), **Find the action** (reads the picture itself and zooms in where you type, open or
+  press something: any window, any imported file, no extension), zoom timing (how early, how long, how fast), **3D shots** (the app
+  window turns, lies down or glides in space for a few seconds, also in the export), per-scene speed, layout, camera override,
   mute; text overlays (name tag, callout, subtitle, big title, sticky note); title cards (app, classic, bold, minimal,
-  animated "subscribe"); style: 16:9 / 9:16 / 1:1, **platform check** for 9:16 (Shorts / Reels / TikTok buttons drawn over the preview only,
+  animated "subscribe"); style: 16:9 / 9:16 / 1:1, **Check** tab: the first 3 seconds (what is said and shown, with fixes) and the **platform check** for 9:16 (Shorts / Reels / TikTok buttons drawn over the preview only,
   length limits 3:00 / 3:00 / 10:00, captions/text/frames under covered areas with one-click fixes), layouts (camera bubble, stacked, follow-the-action crop, side by side,
   screen, camera), backgrounds, padding, rounded corners, bubble shape/size/corner/border, transitions (cut, fade, flash),
   watermark, red progress bar; **Words** tab: captions written on this computer (Whisper speech-to-text in the browser, or
@@ -71,8 +74,9 @@ FAQ; the extension page (`#extension`); sign-up; feedback; Privacy & Terms.
   whole stack to **My frames**, and pick frames for every new video. Lower thirds sit above a ticker and captions above both.
   Audio: voice volume, voice presets (as recorded, clean, broadcast, warm podcast), Buddy beats (4 generated tracks) or your own music (ducks under
   your voice in the export), click and whoosh sound effects. Export done → upload to YouTube, captions .srt.
-  Undo/redo, autosave, keyboard (space, arrows, S, Ctrl+Z). Export in the browser to MP4 (or WebM) at 1080p/720p with a
-  live preview; then publish kit / thumbnail links and badges.
+  Undo/redo, autosave, keyboard (space, arrows, S, Ctrl+Z). **Layers in 3D**: the current picture taken apart, with
+  when every layer is on. Export picture by picture (nothing skipped, sound in step, the tab may be in the background) to MP4 at
+  1080p, 720p or 4K, wide and vertical versions in one go; then publish kit / thumbnail links and badges.
 - **Planner** (`#planner`): Idea → Published board (drag or arrows; phone shows one column), quick idea box, 🔥 excitement
   rating (best ideas first), a month calendar (drag unscheduled videos onto a day, click a day to plan one), "coming up" by
   due date, app filter, idea machine (8 ideas per app, added with a script already written). Studio ⋯ menu: "Shorts from
@@ -83,6 +87,9 @@ FAQ; the extension page (`#extension`); sign-up; feedback; Privacy & Terms.
 - **Browser extension** (Chrome/Edge/Brave): one-click "Record this tab" (tabCapture, no picker), red click rings and
   shortcut badges drawn on the page, clicks sent to the app for auto-zoom, drawing pen (Alt+Shift+D), shortcuts
   Alt+Shift+R/P/M from any tab, popup controls. It only talks to sites you connect in its popup.
+
+**Price:** $49 once (`server_code/lifetime_config.py`), off until the App Secret `stripe_secret_key` exists. Paid: both versions in
+one go, more than one 3D shot per video, Find the action on takes over 2 minutes, 4K. Recording, the editor and 1080p stay free.
 
 **For admins** (`#admin`; your admin email (App Secret `admin_emails`) becomes an admin on first sign-in): overview (users, active, videos,
 takes, minutes, exports, vertical exports, apps, extension takes, captioned takes, YouTube uploads) + a 14-day chart,

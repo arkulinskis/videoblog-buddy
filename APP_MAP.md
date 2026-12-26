@@ -35,7 +35,7 @@ around them with an offset instead of whole files.
   with the old window.UI helpers the engines expect (UI.page/mountScreen, UI.modal for engine-only prompts, [data-go]).
 - Engine files (unchanged from web/pages/_*.html): vb-core (VB helpers, vault = IndexedDB recordings, ext bridge,
   samples), vb-engine (player/render/export), vb-recorder (Recorder, Prompter, PiP), vb-templates, vb-words (captions),
-  vb-youtube, vb-write, vb-sound, vb-studio (Look/LUTs + Frames). VB.heroPlayer (landing) is at the end of vb-screens.js.
+  vb-youtube, vb-write, vb-sound, vb-studio (Look/LUTs + Frames). VB.samplePlan (the landing's example video) is at the end of vb-screens.js.
 - Recordings never reach the server: Home's storage/rescue cards and Dialogs/ManageFiles call VB.vault directly.
 - Planner items get the page as item["host"] and call its methods; drag and drop is wired on the page element from
   data-id / data-col / data-ev / data-day attributes (Planner._wire_drag).
@@ -49,6 +49,12 @@ around them with an offset instead of whole files.
   track). Feed test = feedShell/drawFeed in the video screen's Thumbnail tab (client only; planner_get for your other
   videos). Platform check = SAFE/placeSafe/platformBox in the editor (overlay div `[data-safe]` over the canvas, never
   exported; choice in UI.store `ed.safe`).
+- **New Dawn 2026-12-25:** vb-tracks.js (own WebM/MP4 reading, WebCodecs), vb-export.js (exact export, MP4 writer, 4K, never
+  waits on timers), vb-shots.js (3D shots, small WebGL2 renderer, `scene.shots` = {s, e, k}), vb-action.js (VB.findAction =
+  zooms from the picture, VB.hookCheck = first 3 seconds, VB.otherVersion = the vertical/wide twin), vb-nd.js (Layers in 3D and the
+  landing's demos, on ND.stage). VB.render takes `opt.only` to draw one layer. New edit keys must be allowed in Clean.py.
+- **Payment:** bridge kinds `pay` and `offer` (vb.py) -> UI.pay() / UI.paid(feature). 3D shots are also checked in Studio.py `_shots`
+  (a video keeps what it has); both versions, 4K and long Find the action happen in the browser only, so the page checks them.
 <!-- /NOTES -->
 
 ## Pages (`client_code/router.py`)

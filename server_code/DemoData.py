@@ -7,6 +7,7 @@ people (fictional, @example.com, can't sign in). Every new account also gets its
 """
 import datetime as dt
 
+import anvil.tables as tables
 from anvil.tables import app_tables
 
 from . import common as C
@@ -38,6 +39,13 @@ def state():
 
 def ensure_loaded():
     """Call from the app's main data callables: loads the demo once, unless an admin removed it."""
+    if state() == "never":
+        _load_first()
+
+
+@tables.in_transaction
+def _load_first():
+    """Two first visitors at the same moment: the second one waits, sees "loaded" and leaves the demo alone."""
     if state() == "never":
         load()
 

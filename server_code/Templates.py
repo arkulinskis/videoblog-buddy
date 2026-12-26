@@ -9,10 +9,18 @@ from . import common as C
 from . import Clean, DemoData
 
 
+def _author(r):
+    """The author's name. A deleted account leaves the template behind with a link to nobody: that must not break the list."""
+    try:
+        return C.name_of(r["owner"]) if r["owner"] is not None else "VideoBlog Buddy"
+    except tables.RowDeleted:
+        return "VideoBlog Buddy"
+
+
 def _tpl(r, admin=False):
     out = {"id": r.get_id(), "name": r["name"] or "", "emoji": r["emoji"] or "", "kind": r["kind"] or "youtube",
            "blurb": r["blurb"] or "", "body": r["body"] or "", "featured": bool(r["featured"]), "uses": r["uses"] or 0,
-           "by": C.name_of(r["owner"]) if r["owner"] is not None else "VideoBlog Buddy"}
+           "by": _author(r)}
     if admin:
         out.update({"hidden": bool(r["hidden"]), "demo": bool(r["is_demo"]), "created": C.iso(r["created"])})
     return out

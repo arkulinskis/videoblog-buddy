@@ -448,6 +448,18 @@ as_user(admin)
 
 # ---------------------------------------------------------------------------------- demo data: remove / reload
 ok(call("demo_remove"))
+# a template whose author's account is gone (New Dawn 2026-12-25): the live tables raise RowDeleted, the list must still open
+import anvil.tables as _tb
+
+
+class _Gone(dict):
+    def __getitem__(self, k):
+        if k == "owner":
+            raise _tb.RowDeleted("This row has been deleted")
+        return dict.get(self, k)
+
+
+assert M["Templates"]._author(_Gone()) == "VideoBlog Buddy", "a deleted author doesn't break the template list"
 assert M["DemoData"].state() == "removed" and not T.script_templates.search(is_demo=True) and not T.users.search(is_demo=True)
 as_user(ana)
 call("templates_list")

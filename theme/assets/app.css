@@ -1694,3 +1694,26 @@ body, .ui { letter-spacing: -.01em; }
 .rc-bar .rc-big:has(.rec-dot) { background: #d70015; color: #fff; }
 .rc-prompt.none { background: none; border-top: 1px solid var(--c-line); border-radius: 0; box-shadow: none; }
 @media (max-width: 960px) { .rc-layout { grid-template-columns: minmax(0, 1fr); } .rc-panel { border-left: 0; padding-left: 0; } }
+.rc-panel > [data-room] { border-top: 0; padding-top: 0; }
+.rc-panel .rc-ext { border-radius: 0; }
+.lpc-root .lp-hero .lpc-safe { margin: 20px 0 0; }
+.anvil-role-st-handle > button { justify-content: flex-start; width: auto; }
+.st-bar .ui-tabs button, .st-bar .ui-tabs .anvil-role-ui-tab > button { padding-left: 0; margin-right: 18px; }
+.st-badge { background: none; padding: 8px 2px; }
+@media (max-width: 720px) {
+  .st-bar { align-items: stretch; }
+  .st-bar .ui-tabs { flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; }
+  .st-bar .ui-tabs button { white-space: nowrap; }
+}
+
+/* A video's page: its facts beside the player and its takes as rows on the page */
+.vd-info.ui-card { background: none; border: 0; box-shadow: none; padding: 0 0 0 clamp(4px, 1vw, 14px); gap: 16px; }
+.vd-player { border-radius: 18px; }
+.vd-take { background: none; border: 0; border-top: 1px solid var(--c-line); border-radius: 0; padding: 16px 0; }
+.vd-take:first-child { border-top: 0; }
+.vd-take + .vd-take { margin-top: 0; }
+.vd-take img, .vd-take .noimg { border-radius: 8px; }
+@media (max-width: 960px) { .vd-info.ui-card { padding-left: 0; } }
+.anvil-component.anvil-role-st-handle.anvil-align-center { text-align: left; }
+@media (min-width: 721px) { .st-bar .ui-tabs button { margin-right: 14px; } .st-bar .anvil-role-st-search input { max-width: 170px; } .st-bar .anvil-role-st-app-filter select { max-width: 130px; } }
+@media (max-width: 720px) { .rc-head h1 { flex: 1 0 100%; } }

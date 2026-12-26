@@ -6,21 +6,24 @@
     PRICE      the one-time price in US dollars
     CAPS       fair-use limits for lifetime buyers per month, e.g. {"scans": 20} (check with Lifetime.within_cap)
     FREE_CAPS  the same limits for free users, e.g. {"scans": 3}
-Written by tools/lifetime_rollout.py from APP_MAKER/money/lifetime/plan.json; edit freely afterwards.
+Everything that was free before New Dawn (2026-12-25) stays free, for everyone. The paid list is new work only.
+Checked where: 3D shots on the server (Studio._video_patch) and in the editor. The other three run entirely in the
+browser, on recordings the server never sees, so they are a page check (vb-screens.js: pay, UI.paid).
 """
 APP_NAME = "VideoBlog Buddy"
 FREE = [
-    "Record",
-    "Edit in the browser",
-    "Export with a small watermark",
+    "Recording, with no limit and no watermark",
+    "The whole editor: cuts, zooms, captions, the Look tab, frames, music",
+    "1080p export and direct YouTube upload",
+    "Find the action on takes up to 2 minutes",
+    "One 3D shot in every video",
 ]
 PAID = [
-    "YouTube direct upload",
-    "Captions",
-    "Branding",
-    "The Look tab",
-    "No watermark",
+    "YouTube and vertical versions exported in one go",
+    "As many 3D shots as you like",
+    "Find the action on takes of any length",
+    "4K export",
 ]
-PRICE = 34
+PRICE = 49
 CAPS = {}
 FREE_CAPS = {}

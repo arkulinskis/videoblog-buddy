@@ -133,13 +133,13 @@
   };
   VB.ASPECTS = { '16:9': [1920, 1080], '9:16': [1080, 1920], '1:1': [1080, 1080] };
   VB.dims = function (aspect, quality) {
-    var d = VB.ASPECTS[aspect] || VB.ASPECTS['16:9'], k = quality === '720' ? 2 / 3 : 1;
+    var d = VB.ASPECTS[aspect] || VB.ASPECTS['16:9'], k = quality === '720' ? 2 / 3 : quality === '4k' ? 2 : 1;
     return [Math.round(d[0] * k / 2) * 2, Math.round(d[1] * k / 2) * 2];
   };
   VB.DEFAULT_EDIT = function (kind) {
     var a = VB.kind(kind).aspect, vert = a === '9:16';
     return { v: 1, aspect: a, layout: vert ? 'stack' : (a === '1:1' ? 'crop' : 'pip'), bg: 'red', pad: vert ? 0.03 : 0.05, radius: 14,
-      cam: Object.assign({ pos: 'br', size: 0.24, shape: 'circle', border: true, hidden: false }, UI.store.get('rec.cam', {})), zoom: { auto: true, level: 1.7 },
+      cam: Object.assign({ pos: 'br', size: 0.24, shape: 'circle', border: true, hidden: false }, UI.store.get('rec.cam', {})), zoom: { auto: true, level: 1.7, lead: 0.7, hold: 2.4, travel: 0.55 },
       transition: 'fade', voice: 1, music: { vol: 0.25, name: '', duck: true, gen: '' }, watermark: '', progress: vert,
       sfx: { clicks: false, whoosh: false, vol: 0.6 }, voice_fx: 'off',
       captions: { on: false, style: vert ? 'bold' : 'karaoke', pos: vert ? 'middle' : 'bottom', size: 1, upper: false, color: '#ffde00' },
@@ -162,7 +162,7 @@
   };
   VB.sceneId = function () { return 's' + Math.random().toString(36).slice(2, 9); };
   VB.takeScene = function (t) {
-    return { id: VB.sceneId(), type: 'take', take: t.id, 'in': 0, out: +(t.duration || 0).toFixed(2), cuts: [], speed: 1, layout: '', zooms: [], texts: [], boxes: [], mute: false };
+    return { id: VB.sceneId(), type: 'take', take: t.id, 'in': 0, out: +(t.duration || 0).toFixed(2), cuts: [], speed: 1, layout: '', zooms: [], shots: [], texts: [], boxes: [], mute: false };
   };
   VB.cardScene = function (style, title, sub, color, emoji) {
     return { id: VB.sceneId(), type: 'card', style: style || 'classic', title: title || '', sub: sub || '', dur: 3, color: color || '#cc181e', emoji: emoji || '' };

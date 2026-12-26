@@ -1221,7 +1221,7 @@
   UI.page('edit', { title: 'Editor', auth: 'user' }, function (view, ctx) {
     var id = ctx.args[0], D = null, E = null, plan = null, srcs = {}, player = null, bar = null, sel = 0, tab = 'scene', dead = false;
     var hist = [], fut = [], dirty = false, saving = false, envs = {}, trackSel = null, cutSel = null, zoomSel = -1, music = null, fileMusic = null;
-    var asr = null, wsel = null, lastNow = -1, presets = [], frameSel = -1, retakes = null;
+    var asr = null, wsel = null, lastNow = -1, presets = [], frameSel = -1, retakes = null, finding = null, pay = { gate: false, unlocked: true }, layers = null;
     /* Platform check + safe zones (2026-11-20): where Shorts / Reels / TikTok draw their buttons over a 9:16 video
        (approximate, from the platforms' 2025-26 layouts), drawn over the preview only, never into the export.
        Rects are [x, y, w, h, label] as parts of the frame. Length limits in seconds. */
@@ -1259,7 +1259,7 @@
     }
     function platformBox() {
       if (E.aspect !== '9:16') return '<div class="ed-plat"><h4>Platform check</h4><p class="small muted" style="margin:0">Switch Size to 9:16 to check Shorts, Reels and TikTok: length limits and where their buttons cover your video.</p></div>';
-      return '<div class="ed-plat"><h4>Platform check</h4><div class="ui-seg">' + [['off', 'Off'], ['shorts', 'Shorts'], ['reels', 'Reels'], ['tiktok', 'TikTok']].map(function (o) {
+      return '<div class="ed-plat"><h4>Buttons over your video</h4><div class="ui-seg">' + [['off', 'Off'], ['shorts', 'Shorts'], ['reels', 'Reels'], ['tiktok', 'TikTok']].map(function (o) {
           return '<button data-safe-set="' + o[0] + '" class="' + (safeZone === o[0] ? 'on' : '') + '" aria-pressed="' + (safeZone === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>' +
         '<p class="small muted" style="margin:0">Shows each app\'s buttons over the preview (not in the export). Keep faces, captions and text out of the shaded parts.</p>' +
         '<ul class="ed-pcheck">' + platformIssues().map(function (it) {
@@ -1287,6 +1287,7 @@
       }).then(function () {
         return Promise.all([
           E.look.lut === 'cube' ? VB.loadCube(E.look.cube) : null,
+          UI.pay().then(function (r) { pay = r; }),
           UI.apiQuiet('presets_list').then(function (r) { presets = r.presets || []; }, function () { presets = []; })]);
       }).then(function () {
         draw(); if (dirty) save(); VB.getConfig();
@@ -1300,19 +1301,22 @@
         '<h1>' + esc(D.video.title) + '</h1><span class="ed-save" data-save></span>' +
         '<button class="ui-btn sm" data-undo title="Undo (Ctrl+Z)">' + UI.icon('undo') + '</button><button class="ui-btn sm" data-redo title="Redo (Ctrl+Shift+Z)">' + UI.icon('redo') + '</button>' +
         '<button class="ui-btn primary" data-export>' + UI.icon('download') + 'Export</button></div>' +
-        '<div class="ed-main"><div><div class="ed-stage"><div class="cv"><canvas data-cv width="960" height="540"></canvas><div class="ed-safe" data-safe hidden aria-hidden="true"></div></div><div data-pbar></div></div></div>' +
-        '<div class="ui-card ed-insp"><nav class="ui-tabs">' + [['scene', 'Scene'], ['style', 'Style'], ['look', 'Look'], ['frames', 'Frames'], ['text', 'Text'], ['words', 'Words'], ['audio', 'Audio']].map(function (t) {
+        '<div class="ed-main"><div><div class="ed-stage"><div class="cv" data-flat><canvas data-cv width="960" height="540"></canvas><div class="ed-safe" data-safe hidden aria-hidden="true"></div></div><div class="ed-layers" data-layers hidden></div><div data-pbar></div></div>' +
+          '<div class="ed-view" role="group" aria-label="How to look at the video"><button data-view="flat" class="on" aria-pressed="true">' + UI.icon('film') + 'Video</button><button data-view="layers" aria-pressed="false">' + UI.icon('layers') + 'Layers in 3D</button></div></div>' +
+        '<div class="ed-insp"><nav class="ui-tabs">' + [['scene', 'Scene'], ['style', 'Style'], ['look', 'Look'], ['frames', 'Frames'], ['text', 'Text'], ['words', 'Words'], ['audio', 'Audio'], ['check', 'Check']].map(function (t) {
           return '<button data-tab="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</nav><div class="ed-pane" data-pane></div></div></div>' +
-        '<div class="ui-card ed-tl"><div class="ed-tools"><button class="ui-btn sm" data-addtake>' + UI.icon('film') + '<span class="lbl">Add take</span></button>' +
+        '<div class="ed-tl"><div class="ed-tools"><button class="ui-btn sm" data-addtake>' + UI.icon('film') + '<span class="lbl">Add take</span></button>' +
           '<button class="ui-btn sm" data-addcard>' + UI.icon('text') + '<span class="lbl">Title card</span></button><span class="sep"></span>' +
           '<button class="ui-btn sm" data-split title="Split the scene at the playhead (S)">' + UI.icon('split') + '<span class="lbl">Split</span></button>' +
           '<button class="ui-btn sm" data-pauses title="Cut the quiet parts of this take">' + UI.icon('scissors') + '<span class="lbl">Remove pauses</span></button>' +
+          '<button class="ui-btn sm" data-find title="Zooms where something happens on the screen">' + UI.icon('wand') + '<span class="lbl">Find the action</span></button>' +
           '<button class="ui-btn sm" data-zoomhere>' + UI.icon('zoom') + '<span class="lbl">Zoom here</span></button>' +
+          '<button class="ui-btn sm" data-shothere title="Turn the screen in space for ' + VB.SHOT_LEN + ' seconds">' + UI.icon('cube') + '<span class="lbl">3D shot</span></button>' +
           '<button class="ui-btn sm" data-texthere>' + UI.icon('plus') + '<span class="lbl">Text here</span></button>' +
           '<span class="ui-spacer"></span><span class="small muted" data-total></span></div>' +
           '<div class="ed-strip" data-strip></div><div class="ed-track-wrap" data-trackwrap></div></div></div>';
       var cv = q('[data-cv]');
-      player = VB.Player(cv, { onTime: function (o) { if (bar) bar.update(o); drawTrack(); wordsNow(); }, onState: function (p) { if (bar) bar.state(p); } });
+      player = VB.Player(cv, { onTime: function (o) { if (bar) bar.update(o); drawTrack(); wordsNow(); if (layers) layers.time(o); }, onState: function (p) { if (bar) bar.state(p); } });
       bar = VB.playerBar(player, { full: true, canvas: cv }); q('[data-pbar]').appendChild(bar.el);
       cv.addEventListener('click', function () { player.toggle(); });
       if (window.ResizeObserver) { if (safeRO) safeRO.disconnect(); safeRO = new ResizeObserver(function () { placeSafe(); }); safeRO.observe(cv); }
@@ -1326,7 +1330,7 @@
       if (player) player.setPlan(plan, !first);
       if (bar) { bar.update(player.o); bar.marks(VB.chapters(plan)); }
       sel = clamp(sel, 0, Math.max(0, E.scenes.length - 1));
-      drawStrip(); drawPane(); drawTrackWrap(); placeSafe();
+      drawStrip(); drawPane(); drawTrackWrap(); placeSafe(); if (layers) layers.refresh();
       var tot = q('[data-total]'); if (tot) tot.textContent = UI.plural(E.scenes.length, 'scene') + ' · ' + VB.fmtTime(plan.outDur);
     }
     /* Every change goes through here: undo history, redraw, autosave. */
@@ -1340,7 +1344,7 @@
       if (!merge) { hist.push(before); if (hist.length > 80) hist.shift(); }
       fut = [];
       dirty = true; setSave();
-      if (opts.light) { plan = VB.plan(E, D.takes, srcs); player.setPlan(plan, true); drawTrack(); drawStrip(); var tot = q('[data-total]'); if (tot) tot.textContent = UI.plural(E.scenes.length, 'scene') + ' · ' + VB.fmtTime(plan.outDur); }
+      if (opts.light) { plan = VB.plan(E, D.takes, srcs); player.setPlan(plan, true); drawTrack(); drawStrip(); if (layers) layers.refresh(); var tot = q('[data-total]'); if (tot) tot.textContent = UI.plural(E.scenes.length, 'scene') + ' · ' + VB.fmtTime(plan.outDur); }
       else rebuild();
       saveSoon();
     }
@@ -1394,7 +1398,7 @@
         box.innerHTML = '<b style="color:var(--c-ink)">Cut ' + VB.fmtTime(cutSel[0], true) + '–' + VB.fmtTime(cutSel[1], true) + '</b><button class="ui-btn sm" data-restore>' + UI.icon('undo') + 'Restore this part</button><button class="ui-btn sm ghost" data-sel="clear">Close</button>';
       } else {
         box.innerHTML = '<span class="ed-legend"><span><i style="background:#9aa3ad"></i>sound</span><span><i style="background:repeating-linear-gradient(45deg,#e62117 0 3px,transparent 3px 6px)"></i>cut</span>' +
-          '<span><i style="background:#3ea6ff"></i>zoom</span><span><i style="background:#ffc400"></i>text</span><span><i style="background:#a36bff"></i>blur/spotlight</span><span><i style="background:#e62117;border-radius:50%"></i>click</span><span>⚑ marker</span></span>' +
+          '<span><i style="background:#3ea6ff"></i>zoom</span><span><i style="background:#17a673"></i>3D shot</span><span><i style="background:#ffc400"></i>text</span><span><i style="background:#a36bff"></i>blur/spotlight</span><span><i style="background:#e62117;border-radius:50%"></i>click</span><span>⚑ marker</span></span>' +
           '<span>Drag across the track to select a part. Drag the white edges to trim.</span>';
       }
     }
@@ -1433,6 +1437,7 @@
         if (cutSel && cutSel[0] === cu[0]) { g.strokeStyle = '#e62117'; g.lineWidth = 2; g.strokeRect(x0, 18, x1 - x0, H - 30); }
       });
       sceneZooms(sel).forEach(function (z, zi) { g.fillStyle = zi === zoomSel ? '#167ac6' : '#3ea6ff'; VB.rr(g, X(z.s), 4, Math.max(3, X(z.e) - X(z.s)), 6, 2); g.fill(); });
+      (s.shots || []).forEach(function (sh) { g.fillStyle = '#17a673'; VB.rr(g, X(sh.s), H - 23, Math.max(3, X(sh.e) - X(sh.s)), 5, 2); g.fill(); });
       (s.texts || []).forEach(function (tx) { g.fillStyle = '#ffc400'; VB.rr(g, X(tx.s), 11, Math.max(3, X(tx.e) - X(tx.s)), 5, 2); g.fill(); });
       (s.boxes || []).forEach(function (bx) { g.fillStyle = '#a36bff'; VB.rr(g, X(bx.s), H - 17, Math.max(3, X(bx.e) - X(bx.s)), 4, 2); g.fill(); });
       VB.wordsOf(t).forEach(function (w) { g.fillStyle = VB.isFiller(w[2]) ? '#e6a700' : (dark ? '#4d6f8f' : '#a8c4dd'); g.fillRect(X(w[0]), wy + wh + 2, Math.max(1, X(w[1]) - X(w[0]) - 1), 2); });
@@ -1509,7 +1514,7 @@
     function drawPane() {
       var box = q('[data-pane]'); if (!box) return;
       view.querySelectorAll('[data-tab]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === tab); });
-      box.innerHTML = ({ scene: paneScene, style: paneStyle, look: paneLook, frames: paneFrames, text: paneText, words: paneWords, audio: paneAudio })[tab]();
+      box.innerHTML = ({ scene: paneScene, style: paneStyle, look: paneLook, frames: paneFrames, text: paneText, words: paneWords, audio: paneAudio, check: paneCheck })[tab]();
       if (tab === 'scene') focusThumbs();
       if (tab === 'look') lookThumbs();
       if (tab === 'text') boxThumbs();
@@ -1545,15 +1550,103 @@
         '<label class="ui-check"><input type="checkbox" data-f="sc.mute"' + (s.mute ? ' checked' : '') + '><span>Mute this scene</span></label>' +
         (t.mode !== 'cam' ? '<div><h4>Zooms</h4>' + (manual ? '' : '<p class="small muted" style="margin:0 0 8px">' + (E.zoom.auto ? (zs.length ? UI.plural(zs.length, 'zoom') + ' made from your ' + UI.plural(t.clicks.length, 'click') + '.' : 'No clicks recorded, so no automatic zooms.') : 'Automatic zooms are off (Style tab).') + '</p>') +
           zs.map(function (z, zi) {
-            return '<div class="ed-zoom' + (zi === zoomSel ? ' sel' : '') + '" data-zi="' + zi + '"><div class="ui-row between"><b class="small">' + (manual ? 'Zoom ' + (zi + 1) : 'Auto zoom ' + (zi + 1)) + ' · ' + VB.fmtTime(z.s, true) + '–' + VB.fmtTime(z.e, true) + '</b>' +
+            return '<div class="ed-zoom' + (zi === zoomSel ? ' sel' : '') + '" data-zi="' + zi + '"><div class="ui-row between"><button class="ed-zname" data-zgoto' + (manual ? ' aria-expanded="' + (zi === zoomSel) + '"' : '') + '><b>' + VB.fmtTime(z.s, true) + ' to ' + VB.fmtTime(z.e, true) + '</b> <span class="muted">' + z.z.toFixed(1) + '×' + (z.pts.length > 1 ? ', follows ' + z.pts.length + ' places' : '') + '</span></button>' +
               (manual ? '<button class="ui-btn ghost sm" data-zdel aria-label="Delete zoom">' + UI.icon('trash') + '</button>' : '<button class="ui-btn ghost sm" data-zgo>' + UI.icon('play') + '</button>') + '</div>' +
-              (manual ? '<label class="ui-field"><span>Zoom ' + z.z.toFixed(1) + '×</span><input type="range" min="1.2" max="3" step="0.1" data-zz value="' + z.z + '"></label>' +
+              (manual && zi === zoomSel ? '<label class="ui-field"><span>Zoom ' + z.z.toFixed(1) + '×</span><input type="range" min="1.2" max="3" step="0.1" data-zz value="' + z.z + '"></label>' +
                 '<div class="ed-2"><label class="ui-field"><span>From</span><input type="number" step="0.1" data-zs value="' + z.s + '"></label><label class="ui-field"><span>To</span><input type="number" step="0.1" data-ze value="' + z.e + '"></label></div>' +
                 '<div class="ed-focus" data-focus><canvas width="320" height="180"></canvas><b></b><i></i></div><p class="small muted" style="margin:0">Click the picture to choose where to zoom.</p>' : '') + '</div>';
           }).join('') +
-          '<div class="ui-row" style="margin-top:8px">' + (manual ? '<button class="ui-btn sm" data-zauto>Back to automatic</button>' : (zs.length ? '<button class="ui-btn sm" data-zmanual>' + UI.icon('edit') + 'Adjust them</button>' : '')) +
-          '<button class="ui-btn sm" data-zoomhere>' + UI.icon('zoom') + 'Add zoom at playhead</button></div></div>' : '') +
+          '<div class="ui-row" style="margin-top:8px">' + (manual ? '<button class="ui-btn sm" data-zauto>' + (t.clicks.length && E.zoom.auto ? 'Back to click zooms' : 'Remove all zooms') + '</button>' : (zs.length ? '<button class="ui-btn sm" data-zmanual>' + UI.icon('edit') + 'Adjust them</button>' : '')) +
+          '<button class="ui-btn sm" data-zoomhere>' + UI.icon('zoom') + 'Add zoom at playhead</button></div>' + findBox() + '</div>' + shotBox(s) : '') +
         moveBtns();
+    }
+    /* Find the action (vb-action.js): zooms from what changes in the picture, for takes without recorded clicks too */
+    var FREE_FIND = 120;
+    function findBox() {
+      if (finding && finding.sid === scene().id) return '<div class="ed-find"><b>Looking for the action</b><div class="ed-prog"><i data-findp style="width:' + (finding.f * 100).toFixed(1) + '%"></i></div><div class="ui-row between"><span class="small muted" data-findt>Watching the take on this computer</span><button class="ui-btn sm" data-findstop>Stop</button></div></div>';
+      return '<div class="ed-find"><button class="ui-btn sm primary" data-find>' + UI.icon('wand') + 'Find the action</button><p class="small muted" style="margin:0">Watches the picture and zooms where you type, open or press something. Works without the extension, for any window and for imported videos.</p></div>';
+    }
+    async function findAction() {
+      var s = scene(), t = s && s.type === 'take' && takeById(s.take), src = t && srcs[t.id];
+      if (!t || t.mode === 'cam') { UI.toast('Select a take that shows your screen first.'); return; }
+      if (!src || src.missing) { UI.toast('This take is on another computer: re-link its file first.', 'error'); return; }
+      if (finding) return;
+      if (s.out - s['in'] > FREE_FIND && pay.gate && !pay.unlocked) { if (!(await UI.paid('Find the action on takes over 2 minutes'))) return; pay.unlocked = true; }
+      player.pause();
+      var job = finding = { sid: s.id, f: 0, signal: { aborted: false } }; tab = 'scene'; drawPane();
+      try {
+        var r = await VB.findAction(src, { from: s['in'], to: s.out, level: E.zoom.level, lead: E.zoom.lead, hold: E.zoom.hold, signal: job.signal, onProgress: function (f) { job.f = f; var p = q('[data-findp]'); if (p) p.style.width = (f * 100).toFixed(1) + '%'; } });
+        finding = null; if (dead) return;
+        var now = E.scenes.filter(function (x) { return x.id === job.sid; })[0];
+        if (!now) return;
+        if (!r.zooms.length) { drawPane(); UI.toast('Nothing to zoom on: the picture hardly changes, or it changes all over.'); return; }
+        zoomSel = -1; change(function () { now.zooms = r.zooms; }); drawPane();
+        UI.toast(UI.plural(r.zooms.length, 'zoom') + ' placed. Play them, move them or delete them. Ctrl+Z brings the old ones back.', 'ok');
+        player.seek(player.o);
+      } catch (e) { finding = null; if (dead) return; drawPane(); if (!e.cancelled) { console.error(e); UI.toast(e.uiApi || /take/.test(e.message) ? e.message : 'Couldn\'t read this take: ' + e.message, 'error'); } }
+    }
+
+    /* 3D shots (vb-shots.js) */
+    function shotCount() { return E.scenes.reduce(function (n, x) { return n + (x.shots || []).length; }, 0); }
+    function shotBox(s) {
+      var list = s.shots || [];
+      return '<div><h4>3D shots</h4>' + (VB.canShoot() ? '' : '<p class="ui-hint" style="margin:0 0 8px">This browser has no 3D graphics, so shots play flat here and in the export.</p>') +
+        (list.length ? list.map(function (x, i) {
+          return '<div class="ed-shot" data-shi="' + i + '"><select data-shk aria-label="Kind of shot">' + VB.SHOTS.map(function (k) { return '<option value="' + k[0] + '"' + (x.k === k[0] ? ' selected' : '') + '>' + k[1] + '</option>'; }).join('') + '</select>' +
+            '<label><span class="sr-only">From second</span><input type="number" step="0.1" min="0" data-shs value="' + x.s + '"></label><span aria-hidden="true">to</span><label><span class="sr-only">To second</span><input type="number" step="0.1" min="0" data-she value="' + x.e + '"></label>' +
+            '<button class="ui-btn ghost sm" data-shgo aria-label="Play this shot">' + UI.icon('play') + '</button><button class="ui-btn ghost sm" data-shdel aria-label="Delete this shot">' + UI.icon('trash') + '</button></div>';
+        }).join('') : '<p class="small muted" style="margin:0 0 8px">Turn your app window in space for a few seconds. It eases out of the flat picture and back, and it is in the export.</p>') +
+        '<div class="ed-shots">' + VB.SHOTS.map(function (k) { return '<button data-shadd="' + k[0] + '" title="' + esc(k[2]) + '"><i class="k-' + k[0] + '" aria-hidden="true"></i>' + k[1] + '</button>'; }).join('') + '</div>' +
+        (pay.gate && !pay.unlocked ? '<p class="small muted" style="margin:6px 0 0">One 3D shot per video is free.</p>' : '') + '</div>';
+    }
+    async function addShot(k) {
+      var s = scene(), t = s && s.type === 'take' && takeById(s.take);
+      if (!t || t.mode === 'cam') { UI.toast('Select a take that shows your screen first.'); return; }
+      if (pay.gate && !pay.unlocked && shotCount() >= 1) { if (!(await UI.paid('More than one 3D shot per video'))) return; pay.unlocked = true; }
+      var a = Math.max(s['in'], trackSel ? trackSel.a : playheadSrc()), b = trackSel ? trackSel.b : a + VB.SHOT_LEN, list = s.shots || [];
+      list.forEach(function (x) { if (a >= x.s - 0.01 && a < x.e) { a = x.e; b = Math.max(b, a + VB.SHOT_LEN); } });
+      list.forEach(function (x) { if (x.s >= a) b = Math.min(b, x.s); });
+      b = Math.min(b, s.out);
+      if (b - a < 1) { UI.toast('No room for a shot here. Move the playhead, or delete the shot next to it.'); return; }
+      change(function () { s.shots = list.concat([{ s: +a.toFixed(2), e: +b.toFixed(2), k: k }]).sort(function (x, y) { return x.s - y.s; }); });
+      trackSel = null; tab = 'scene'; drawPane(); drawTrack(); seekSrc(Math.min(b - 0.1, a + Math.min(1.4, (b - a) / 2)));
+    }
+
+    /* the Check tab: the first three seconds, then the platforms */
+    function quietStart(ps) {
+      var an = envs[ps.sc.take]; if (!an || !an.env) return null;
+      var a = ps.sc['in'], g = VB.silences(an, a, Math.min(ps.sc.out, a + 15), { minGap: 0.5, pad: 0 })[0];
+      return g && g[0] - a < 0.1 ? g[1] - a : 0;
+    }
+    function paneCheck() {
+      var h = VB.hookCheck(plan, quietStart), FIX = { card: 'Move the card after the first take', trim: 'Start where you talk', greet: 'Cut the greeting', words: 'Show the words', captions: 'Turn captions on', title: 'Add a line of text' };
+      return '<div class="ed-plat"><h4>The first 3 seconds</h4>' + (h.said ? '<blockquote class="ed-hook">' + esc(h.said) + '</blockquote>' : '<p class="small muted" style="margin:0">' + (h.known ? 'No words are said in the first 3 seconds.' : 'Write captions in the Words tab to check what you say first.') + '</p>') +
+        '<ul class="ed-pcheck">' + h.items.map(function (it) { return '<li class="' + it[0] + '"><span>' + esc(it[1]) + '</span>' + (it[2] ? '<button class="ui-btn sm" data-hook="' + it[2] + '">' + FIX[it[2]] + '</button>' : '') + '</li>'; }).join('') + '</ul>' +
+        '<div class="ui-row"><button class="ui-btn sm" data-hookplay>' + UI.icon('play') + 'Play the first 3 seconds</button></div></div>' + platformBox();
+    }
+    function fixHook(k) {
+      var i0 = plan.scenes.length ? plan.scenes[0].i : 0, w = VB.firstWord(plan);
+      if (k === 'card') change(function () { var c = E.scenes.splice(i0, 1)[0], at = E.scenes.findIndex(function (x) { return x.type === 'take'; }); E.scenes.splice(at + 1, 0, c); sel = 0; });
+      else if (k === 'trim') change(function () { var s = E.scenes[i0], q0 = plan.scenes[0], to = w && w.si === 0 ? VB.wordsOf(q0.take)[w.i][0] : s['in'] + (quietStart(q0) || 0); s['in'] = +clamp(to - 0.2, s['in'], s.out - 0.3).toFixed(2); });
+      else if (k === 'greet') change(function () { var gr = VB.greeting(plan), ps = plan.scenes[gr.si], s = E.scenes[ps.i]; s.cuts = VB.mergeCuts((s.cuts || []).concat([VB.wordCut(VB.wordsOf(ps.take), gr.a, gr.b)]), s['in'], s.out); });
+      else if (k === 'captions') change(function () { E.captions.on = true; });
+      else if (k === 'title') { var ti = plan.scenes.filter(function (x) { return x.type === 'take' && x.start < 3; })[0]; if (ti) { selectScene(ti.i); addTextAt('title', ti.sc['in'] + 0.2, ti.sc['in'] + 3); } return; }
+      else if (k === 'words') { var tw = plan.scenes.filter(function (x) { return x.type === 'take'; })[0]; if (tw) { selectScene(tw.i); tab = 'words'; } }
+      drawPane(); player.seek(0.05);
+    }
+    /* the layers of this moment, in space (vb-nd.js) */
+    function setView(v) {
+      var on = v === 'layers', box = q('[data-layers]');
+      if (on === !!layers) return;
+      q('[data-flat]').hidden = on; box.hidden = !on;
+      view.querySelectorAll('[data-view]').forEach(function (b) { var me = b.getAttribute('data-view') === v; b.classList.toggle('on', me); b.setAttribute('aria-pressed', me); });
+      if (on) layers = VB.layers(box, { plan: function () { return plan; }, time: function () { return player.o; }, seek: function (o) { player.seek(o); },
+        pick: function (k) {
+          var L = VB.locate(plan, player.o); if (L && L.s.i !== sel) selectScene(L.s.i);
+          tab = { bg: L && L.s.type === 'card' ? 'scene' : 'style', screen: 'scene', cam: 'look', text: 'text', captions: 'words', frames: 'frames' }[k]; drawPane();
+          var ins = q('.ed-insp'); if (ins && window.innerWidth < 1000) ins.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        } });
+      else { layers.close(); layers = null; placeSafe(); }
     }
     function focusThumbs() {
       var s = scene(); if (!s || s.type !== 'take' || !s.zooms || !s.zooms.length) return;
@@ -1573,9 +1666,10 @@
         box.style.left = clamp(p[1] * 100 - w / 2, 0, 100 - w) + '%'; box.style.top = clamp(p[2] * 100 - h / 2, 0, 100 - h) + '%';
       });
     }
+    var ZOOM_TIMES = [['lead', 'Starts before the click', 0, 3], ['hold', 'Stays after the click', 0.8, 8], ['travel', 'Time to move in', 0.2, 1.5]];
     function paneStyle() {
       var c = E.cam;
-      return '<div><h4>Size</h4>' + seg('aspect', [['16:9', '16:9 YouTube'], ['9:16', '9:16 Shorts/Reels'], ['1:1', '1:1 Square']], E.aspect) + '</div>' + platformBox() +
+      return '<div><h4>Size</h4>' + seg('aspect', [['16:9', '16:9 YouTube'], ['9:16', '9:16 Shorts/Reels'], ['1:1', '1:1 Square']], E.aspect) + '</div>' +
         '<label class="ui-field"><span>Layout</span><select data-f="layout">' + Object.keys(VB.LAYOUTS).map(function (k) { return '<option value="' + k + '"' + (E.layout === k ? ' selected' : '') + '>' + VB.LAYOUTS[k][0] + ': ' + VB.LAYOUTS[k][1] + '</option>'; }).join('') + '</select></label>' +
         '<div><h4>Background</h4><div class="ed-bgs">' + Object.keys(VB.BGS).map(function (k) {
           var b = VB.BGS[k], bg = b ? 'linear-gradient(135deg,' + b[0] + ',' + b[1] + ')' : 'repeating-linear-gradient(45deg,#666 0 4px,#999 4px 8px)';
@@ -1588,7 +1682,9 @@
           '<label class="ui-field" style="margin-top:8px"><span>Size</span><input type="range" min="0.12" max="0.45" step="0.01" data-f="cam.size" value="' + c.size + '"></label>' +
           '<label class="ui-check"><input type="checkbox" data-f="cam.border"' + (c.border !== false ? ' checked' : '') + '><span>White border</span></label></div>' +
         '<div><h4>Zoom on clicks</h4><label class="ui-check"><input type="checkbox" data-f="zoom.auto"' + (E.zoom.auto ? ' checked' : '') + '><span>Zoom in where you clicked (needs the extension while recording a tab)</span></label>' +
-          '<label class="ui-field"><span>How close: ' + E.zoom.level.toFixed(1) + '×</span><input type="range" min="1.2" max="3" step="0.1" data-f="zoom.level" value="' + E.zoom.level + '"></label></div>' +
+          '<label class="ui-field"><span>How close: ' + E.zoom.level.toFixed(1) + '×</span><input type="range" min="1.2" max="3" step="0.1" data-f="zoom.level" value="' + E.zoom.level + '"></label>' +
+          ZOOM_TIMES.map(function (z) { return '<label class="ui-field"><span>' + z[1] + ': ' + E.zoom[z[0]].toFixed(1) + ' s</span><input type="range" min="' + z[2] + '" max="' + z[3] + '" step="0.1" data-f="zoom.' + z[0] + '" value="' + E.zoom[z[0]] + '"></label>'; }).join('') +
+          '<p class="small muted" style="margin:0">The speed counts for every zoom, the start and the stay for automatic ones.</p></div>' +
         '<div><h4>Between scenes</h4>' + seg('transition', [['cut', 'Cut'], ['fade', 'Fade'], ['dip', 'Flash']], E.transition) + '</div>' +
         '<label class="ui-field"><span>Watermark</span><input type="text" data-f="watermark" maxlength="40" placeholder="' + esc(D.handle || '@yourchannel') + '" value="' + esc(E.watermark) + '"></label>' +
         '<label class="ui-check"><input type="checkbox" data-f="progress"' + (E.progress ? ' checked' : '') + '><span>Red progress bar at the bottom (great for Shorts)</span></label>';
@@ -2030,61 +2126,105 @@
         s.out = +t.toFixed(2); b['in'] = +t.toFixed(2);
         s.cuts = (s.cuts || []).filter(function (c) { return c[0] < t; }).map(function (c) { return [c[0], Math.min(c[1], t)]; });
         b.cuts = (b.cuts || []).filter(function (c) { return c[1] > t; }).map(function (c) { return [Math.max(c[0], t), c[1]]; });
+        s.shots = (s.shots || []).filter(function (x) { return x.s < t - 0.5; }); b.shots = (b.shots || []).filter(function (x) { return x.s >= t - 0.5; });
         s.texts = (s.texts || []).filter(function (x) { return x.s < t; }); b.texts = (b.texts || []).filter(function (x) { return x.s >= t; });
         E.scenes.splice(sel + 1, 0, b);
       });
       UI.toast('Split into two scenes', 'ok');
     }
-    function exportDialog() {
+    /* Export: one version or both shapes in one go, one after the other. */
+    async function exportDialog() {
       if (!VB.canExport()) { UI.toast('This browser can\'t make video files. Use Chrome, Edge or Safari on a computer.', 'error'); return; }
       if (!plan.outDur) { UI.toast('Add a take or a card first.', 'error'); return; }
-      var mime = VB.recorderType(), mp4 = /mp4/.test(mime), Q = UI.store.get('ed.q', '1080'), abort = { aborted: false }, running = false;
+      var exact = VB.exact, mp4 = VB.exportsMp4(), Q = UI.store.get('ed.q', '1080'), abort = { aborted: false }, running = false, both = false, wake = null;
+      var d4 = exact ? await VB.exactExport.apply(null, VB.dims(E.aspect, '4k')) : null, locked = pay.gate && !pay.unlocked, tag = locked ? ' <small>Lifetime</small>' : '';
+      if (dead) return;
+      if (Q === '4k' && (!d4 || locked)) Q = '1080';
+      var other = E.aspect === '9:16' ? 'the wide YouTube version (16:9)' : 'the vertical version for Shorts, Reels and TikTok (9:16)', hook = VB.hookCheck(plan, quietStart).items.filter(function (x) { return x[0] !== 'good'; });
       var m = UI.modal('<h2>Export video</h2><div data-x1><p class="muted">' + VB.fmtTime(plan.outDur) + ' · ' + E.aspect + ' · ' + (mp4 ? 'MP4 (plays everywhere, uploads to YouTube and Instagram)' : 'WebM (YouTube accepts it; convert for Instagram)') + '</p>' +
-        '<div class="ui-field"><span>Quality</span>' + '<div class="ui-seg"><button data-q="1080" class="' + (Q === '1080' ? 'on' : '') + '">1080p</button><button data-q="720" class="' + (Q === '720' ? 'on' : '') + '">720p (faster upload)</button></div></div>' +
-        '<p class="small muted">The video is made right here in your browser, in real time: it takes about ' + VB.fmtTime(plan.outDur) + '. Keep this tab open and in front.</p>' +
+        '<div class="ui-field"><span>Quality</span><div class="ui-seg">' + [['1080', '1080p'], ['720', '720p (faster upload)']].concat(d4 ? [['4k', '4K' + tag]] : []).map(function (o) { return '<button data-q="' + o[0] + '" class="' + (Q === o[0] ? 'on' : '') + '" aria-pressed="' + (Q === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div></div>' +
+        '<label class="ui-check ed-both"><input type="checkbox" data-both><span>Also make ' + other + tag + '<small>Same cuts, zooms, shots and captions. Your edit stays as it is.</small></span></label>' +
+        (hook.length ? '<div class="ed-xhook"><span>' + esc(hook[0][1]) + '</span><button class="ui-btn sm" data-xhook>Look at the first 3 seconds</button></div>' : '') +
+        '<p class="small muted">' + (exact ? 'Made picture by picture on this computer, so nothing is skipped and the sound stays in step. You can use other tabs meanwhile, but keep this one open.'
+          : 'Made right here in your browser, in real time: it takes about ' + VB.fmtTime(plan.outDur) + '. Keep this tab open and in front.') + '</p>' +
         '<div class="ui-row end"><button class="ui-btn ghost" data-close>Cancel</button><button class="ui-btn primary" data-go-export>' + UI.icon('download') + 'Make the video</button></div></div>' +
-        '<div data-x2 hidden><canvas data-xc style="width:100%;max-height:300px;object-fit:contain;background:#000;border-radius:3px;display:block"></canvas><div class="ed-prog" style="margin:12px 0 6px"><i data-xp></i></div>' +
-        '<div class="ui-row between"><span class="small muted" data-xt>Starting…</span><button class="ui-btn sm" data-xcancel>Cancel</button></div></div>' +
+        '<div data-x2 hidden><canvas data-xc class="ed-xc"></canvas><div class="ed-prog" style="margin:12px 0 6px"><i data-xp></i></div>' +
+        '<div class="ui-row between"><span class="small muted" data-xt role="status">Starting…</span><button class="ui-btn sm" data-xcancel>Cancel</button></div></div>' +
         '<div data-x3 hidden></div>', { wide: true, onclose: function () { if (running) abort.aborted = true; } });
-      m.el.addEventListener('click', function (e) {
-        var b = e.target.closest('[data-q]'); if (b) { Q = b.getAttribute('data-q'); UI.store.set('ed.q', Q); m.el.querySelectorAll('[data-q]').forEach(function (x) { x.classList.toggle('on', x === b); }); return; }
-        if (e.target.closest('[data-xcancel]')) { abort.aborted = true; return; }
-        if (!e.target.closest('[data-go-export]')) return;
-        player.pause(); save();
-        m.el.querySelector('[data-x1]').hidden = true; m.el.querySelector('[data-x2]').hidden = false;
-        var xc = m.el.querySelector('[data-xc]'), xg = null, t0 = performance.now();
-        running = true;
-        VB.exportVideo(plan, { quality: Q, music: music ? music.blob : null, signal: abort, onProgress: function (f, canvas) {
-          if (!xg) { xc.width = Math.round(canvas.width / 3); xc.height = Math.round(canvas.height / 3); xg = xc.getContext('2d'); }
-          xg.drawImage(canvas, 0, 0, xc.width, xc.height);
-          m.el.querySelector('[data-xp]').style.width = (f * 100).toFixed(1) + '%';
-          var el = (performance.now() - t0) / 1000;
-          m.el.querySelector('[data-xt]').textContent = Math.round(f * 100) + '% · ' + (f > 0.03 ? 'about ' + VB.fmtTime(el / f - el) + ' left' : 'starting…');
-        } }).then(function (out) {
-          running = false;
-          var name = VB.slug(D.video.title) + (E.aspect === '9:16' ? '-vertical' : '') + '.' + out.ext;
-          VB.download(out.blob, name);
-          VB.lastExport[id] = { blob: out.blob, name: name, ext: out.ext, aspect: E.aspect, seconds: out.seconds, at: Date.now() };
-          var url = URL.createObjectURL(out.blob), hasWords = VB.planCues(plan).length > 0;
-          m.el.querySelector('[data-x2]').hidden = true;
-          var x3 = m.el.querySelector('[data-x3]'); x3.hidden = false;
-          x3.innerHTML = '<video class="ed-expv" controls playsinline src="' + url + '"></video><p style="margin:12px 0"><b>' + esc(name) + '</b> · ' + VB.fmtBytes(out.blob.size) + ' · ' + out.width + '×' + out.height + '. It\'s in your Downloads.</p>' +
-            '<div class="ui-row"><a class="ui-btn primary" href="#video/' + esc(id) + '/publish">' + UI.icon('upload') + 'Publish kit + upload to YouTube</a>' +
-            '<a class="ui-btn" href="#video/' + esc(id) + '/thumbnail">' + UI.icon('image') + 'Make the thumbnail</a>' +
-            '<button class="ui-btn" data-again>' + UI.icon('download') + 'Download again</button>' + (hasWords ? '<button class="ui-btn" data-srtx>' + UI.icon('download') + 'Captions (.srt)</button>' : '') + '</div>';
-          x3.querySelector('[data-again]').onclick = function () { VB.download(out.blob, name); };
-          if (hasWords) x3.querySelector('[data-srtx]').onclick = downloadSrt;
-          return UI.apiQuiet('export_logged', id, { seconds: out.seconds, aspect: E.aspect, format: out.ext, quality: Q }).then(function (r) {
-            if (r.video) D.video.status = r.video.status;
-            if (r.new_badges && r.new_badges.length) VB.badgePop(r.new_badges); else VB.confetti(60);
-          });
-        }, function (err) {
-          running = false;
-          if (err && err.cancelled) { m.close(); UI.toast('Export cancelled'); return; }
-          m.el.querySelector('[data-x2]').hidden = true; var x3 = m.el.querySelector('[data-x3]'); x3.hidden = false;
-          x3.innerHTML = '<div class="ui-error">' + esc(err && err.message || 'The export failed.') + '</div><div class="ui-row end" style="margin-top:12px"><button class="ui-btn" data-close>Close</button></div>';
-        });
+      function $(s) { return m.el.querySelector(s); }
+      function leaving(e) { e.preventDefault(); e.returnValue = ''; }
+      m.el.addEventListener('change', function (e) {
+        if (!e.target.matches('[data-both]')) return;
+        both = e.target.checked; if (!both || !locked) return;
+        both = e.target.checked = false; m.close(); lockedOffer('YouTube and vertical in one go');
       });
+      function lockedOffer(what) { UI.paid(what).then(function (ok) { if (ok) { pay.unlocked = true; exportDialog(); } }); }
+      m.el.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-q]');
+        if (b) {
+          if (b.getAttribute('data-q') === '4k' && locked) { m.close(); lockedOffer('4K export'); return; }
+          Q = b.getAttribute('data-q'); UI.store.set('ed.q', Q); m.el.querySelectorAll('[data-q]').forEach(function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); return;
+        }
+        if (e.target.closest('[data-xhook]')) { m.close(); tab = 'check'; drawPane(); return; }
+        if (e.target.closest('[data-xcancel]')) { abort.aborted = true; return; }
+        if (e.target.closest('[data-go-export]')) go();
+      });
+      async function go() {
+        player.pause(); save();
+        $('[data-x1]').hidden = true; $('[data-x2]').hidden = false; running = true;
+        window.addEventListener('beforeunload', leaving);
+        if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (w) { if (running) wake = w; else w.release(); }, function () { /* the screen may sleep, the export goes on */ });
+        var jobs = [plan], done = [], fail = null;
+        if (both) jobs.push(VB.plan(VB.otherVersion(E, D.takes), D.takes, srcs));
+        for (var j = 0; j < jobs.length && !fail; j++) {
+          try { done.push(await make(jobs[j], j, jobs.length)); } catch (err) { fail = err; }
+          if (abort.aborted) break;
+        }
+        running = false; window.removeEventListener('beforeunload', leaving); if (wake) wake.release();
+        if (dead && !done.length) return;
+        if (!done.length) {
+          if (fail && fail.cancelled) { m.close(); UI.toast('Export cancelled'); return; }
+          console.error(fail);
+          $('[data-x2]').hidden = true; var bad = $('[data-x3]'); bad.hidden = false;
+          bad.innerHTML = '<div class="ui-error">' + esc(fail && fail.message || 'The export failed.') + '</div><div class="ui-row end" style="margin-top:12px"><button class="ui-btn" data-close>Close</button></div>';
+          return;
+        }
+        finished(done, fail);
+      }
+      async function make(p, j, n) {
+        var xc = $('[data-xc]'), xg = null, t0 = performance.now(), which = n > 1 ? (j + 1) + ' of ' + n + ', ' + p.edit.aspect + ' · ' : '', shown = 0;
+        var out = await VB.exportVideo(p, { quality: Q, music: music ? music.blob : null, signal: abort, onProgress: function (f, canvas) {
+          var now = performance.now(); if (xg && f < 1 && now - shown < 150) return; shown = now;   // the picture here is only a peek: it must not slow the export
+          if (!xg) { var k = Math.min(1, 640 / Math.max(canvas.width, canvas.height)); xc.width = Math.round(canvas.width * k); xc.height = Math.round(canvas.height * k); xg = xc.getContext('2d'); }
+          xg.drawImage(canvas, 0, 0, xc.width, xc.height);
+          $('[data-xp]').style.width = (f * 100).toFixed(1) + '%';
+          var el = (now - t0) / 1000;
+          $('[data-xt]').textContent = which + Math.round(f * 100) + '% · ' + (f > 0.03 ? 'about ' + VB.fmtTime(el / f - el) + ' left' : 'starting…');
+        } });
+        out.aspect = p.edit.aspect; out.name = VB.slug(D.video.title) + (out.aspect === '9:16' ? '-vertical' : '') + (Q === '4k' ? '-4k' : '') + '.' + out.ext;
+        VB.download(out.blob, out.name);   // saved as soon as it is ready, whatever happens to the next one
+        if (!j) VB.lastExport[id] = { blob: out.blob, name: out.name, ext: out.ext, aspect: out.aspect, seconds: out.seconds, at: Date.now() };
+        UI.apiQuiet('export_logged', id, { seconds: out.seconds, aspect: out.aspect, format: out.ext, quality: Q }).then(function (r) {
+          if (r.video) D.video.status = r.video.status;
+          if (r.new_badges && r.new_badges.length) VB.badgePop(r.new_badges); else if (!dead && j === n - 1) VB.confetti(60);
+        }, function (e) { console.warn('export not counted: ' + e.message); });
+        return out;
+      }
+      function finished(done, fail) {
+        var hasWords = VB.planCues(plan).length > 0, x3 = $('[data-x3]');
+        $('[data-x2]').hidden = true; x3.hidden = false;
+        x3.innerHTML = '<div class="ed-outs">' + done.map(function (o, i) {
+          return '<div><video class="ed-expv" controls playsinline src="' + URL.createObjectURL(o.blob) + '"></video><p><b>' + esc(o.name) + '</b><br><span class="small muted">' + VB.fmtBytes(o.blob.size) + ' · ' + o.width + '×' + o.height + '</span></p>' +
+            '<button class="ui-btn sm" data-again="' + i + '">' + UI.icon('download') + 'Download again</button></div>'; }).join('') + '</div>' +
+          (fail ? '<p class="ui-hint">' + (fail.cancelled ? 'You stopped before the second version was made.' : 'The second version didn\'t work: ' + esc(fail.message)) + '</p>' : '') +
+          '<p style="margin:12px 0">' + (done.length > 1 ? 'Both are' : 'It\'s') + ' in your Downloads.</p>' +
+          '<div class="ui-row"><a class="ui-btn primary" href="#video/' + esc(id) + '/publish">' + UI.icon('upload') + 'Publish kit + upload to YouTube</a>' +
+          '<a class="ui-btn" href="#video/' + esc(id) + '/thumbnail">' + UI.icon('image') + 'Make the thumbnail</a>' + (hasWords ? '<button class="ui-btn" data-srtx>' + UI.icon('download') + 'Captions (.srt)</button>' : '') + '</div>';
+        x3.addEventListener('click', function (e) {
+          var b = e.target.closest('[data-again]'); if (b) { var o = done[+b.getAttribute('data-again')]; VB.download(o.blob, o.name); }
+          if (e.target.closest('[data-srtx]')) downloadSrt();
+        });
+      }
     }
     function addTakeMenu(btn) {
       if (!D.takes.length) { UI.toast('This video has no takes yet. Record one first.'); return; }
@@ -2237,6 +2377,16 @@
         });
         return;
       }
+      if (t.closest('[data-findstop]')) { if (finding) finding.signal.aborted = true; return; }
+      if (t.closest('[data-find]')) { findAction(); return; }
+      if ((b = t.closest('[data-shadd]'))) { addShot(b.getAttribute('data-shadd')); return; }
+      if (t.closest('[data-shothere]')) { addShot('left'); return; }
+      if ((b = t.closest('[data-shdel]'))) { var sd = +b.closest('[data-shi]').getAttribute('data-shi'); change(function () { scene().shots.splice(sd, 1); }); return; }
+      if ((b = t.closest('[data-shgo]'))) { var sg = scene().shots[+b.closest('[data-shi]').getAttribute('data-shi')]; seekSrc(Math.max(scene()['in'], sg.s - 0.4)); player.play(); return; }
+      if ((b = t.closest('[data-hook]'))) { fixHook(b.getAttribute('data-hook')); return; }
+      if (t.closest('[data-hookplay]')) { player.seek(0).then(function () { player.play(); setTimeout(function () { if (!dead && player.playing && player.o < 4) player.pause(); }, 3000); }); return; }
+      if ((b = t.closest('[data-view]'))) { setView(b.getAttribute('data-view')); return; }
+      if ((b = t.closest('[data-zgoto]'))) { var zo = +b.closest('[data-zi]').getAttribute('data-zi'), zg = sceneZooms(sel)[zo]; zoomSel = zoomSel === zo ? -1 : zo; seekSrc((zg.s + zg.e) / 2); drawPane(); drawTrack(); return; }
       if (t.closest('[data-zoomhere]')) { addZoomAt(trackSel ? trackSel.a + 0.3 : playheadSrc()); return; }
       if (t.closest('[data-texthere]')) { addTextAt('callout'); return; }
       if ((b = t.closest('[data-w]'))) {
@@ -2401,6 +2551,7 @@
           if (path === 'voice') lbl.textContent = 'Voice volume: ' + Math.round(v * 100) + '%';
           if (path === 'music.vol') lbl.textContent = 'Music volume: ' + Math.round(v * 100) + '%';
           if (path === 'zoom.level') lbl.textContent = 'How close: ' + (+v).toFixed(1) + '×';
+          ZOOM_TIMES.forEach(function (z) { if (path === 'zoom.' + z[0]) lbl.textContent = z[1] + ': ' + (+v).toFixed(1) + ' s'; });
           if (path === 'sfx.vol') lbl.textContent = 'Effects volume: ' + Math.round(v * 100) + '%';
         }
         if (!player.playing) player.seek(player.o);
@@ -2451,6 +2602,17 @@
         return;
       }
       if (t.matches('[data-f]') && (t.type === 'range' || t.type === 'text' || t.type === 'color')) { drawPane(); return; }
+      if (t.matches('[data-shk], [data-shs], [data-she]')) {
+        var si2 = +t.closest('[data-shi]').getAttribute('data-shi');
+        change(function () {
+          var s3 = scene(), x = s3.shots[si2], prev = s3.shots[si2 - 1], next = s3.shots[si2 + 1];
+          if (t.matches('[data-shk]')) x.k = t.value;
+          else if (t.matches('[data-shs]')) x.s = +clamp(+t.value || 0, prev ? prev.e : 0, x.e - 1).toFixed(2);
+          else x.e = +clamp(+t.value || 0, x.s + 1, next ? next.s : takeById(s3.take).duration).toFixed(2);
+        });
+        var xx = scene().shots[si2]; seekSrc((xx.s + xx.e) / 2); drawPane();
+        return;
+      }
       if (t.matches('[data-zs], [data-ze]')) {
         var zi = +t.closest('[data-zi]').getAttribute('data-zi'), key = t.matches('[data-zs]') ? 's' : 'e';
         change(function () { var z = scene().zooms[zi]; z[key] = Math.max(0, +t.value || 0); if (z.e - z.s < 0.4) z.e = z.s + 0.4; });
@@ -2498,6 +2660,8 @@
       ready: load(),
       destroy: function () {
         dead = true; document.removeEventListener('keydown', onKey); window.removeEventListener('resize', onResize);
+        if (finding) finding.signal.aborted = true;
+        if (layers) layers.close();
         if (dirty) save();
         if (safeRO) safeRO.disconnect();
         if (player) player.destroy(); VB.releaseSources(); VB._editPage = null;
@@ -2509,7 +2673,8 @@
 /* ===== the landing page's hero player (was in web/pages/landing.html): the sample tour drawn live on a canvas, on a
    loop, no sound. VB.heroPlayer(canvas, progressBar, once) returns stop(). Components/HeroPlayer calls it. */
 (function () {
-  VB.heroPlayer = function (canvas, prog, once) {
+  /* The example video of the landing page: a fictional app. -> Promise of its plan */
+  VB.samplePlan = function () {
     var takes = [
       { id: 'h1', key: 'sample-hello', label: 'Hello', mode: 'cam', duration: 9, sample: 'hello', clicks: [], markers: [], cam_offset: 0 },
       { id: 'h2', key: 'sample-garden', label: 'Tour', mode: 'screen_cam', duration: 40, sample: 'garden', clicks: VB.SAMPLES.garden.clicks, markers: [], cam_offset: 0 }
@@ -2519,10 +2684,16 @@
         Object.assign(VB.takeScene(takes[0]), { 'in': 0.3, out: 6, texts: [{ id: 't1', s: 0.6, e: 4.4, text: 'Sam Rivera', sub: 'Maker of Pocket Garden', style: 'lower', pos: 'bl' }] }),
         Object.assign(VB.takeScene(takes[1]), { cuts: [[17.8, 20.2]], texts: [{ id: 't2', s: 12.4, e: 15.6, text: 'One tap logs the watering', sub: '', style: 'callout', pos: 'tl' }] }),
         VB.cardScene('subscribe', 'Try Pocket Garden free', 'pocket-garden.example', '#cc181e', '🌱')] }, 'youtube');
-    var srcs = {}, plan, g = canvas.getContext('2d'), start = performance.now() - 8500, raf = 0, dead = false;
-    Promise.all(takes.map(function (t) { return VB.openTake(t, { fresh: true }).then(function (s) { srcs[t.id] = s; }); })).then(function () {
+    e.captions = { on: true, style: 'clean', pos: 'bottom', size: 0.85, upper: false, color: '#ffde00' };
+    takes.forEach(function (t) { t.words = { src: 'sample', lang: 'en', words: VB.sampleWords(t.sample) }; });
+    e.scenes[2].shots = [{ s: 7.5, e: 11.4, k: 'left' }, { s: 33, e: 38, k: 'orbit' }];
+    var srcs = {};
+    return Promise.all(takes.map(function (t) { return VB.openTake(t, { fresh: true }).then(function (s) { srcs[t.id] = s; }); })).then(function () { return VB.plan(e, takes, srcs); });
+  };
+  VB.heroPlayer = function (canvas, prog, once) {
+    var g = canvas.getContext('2d'), start = performance.now() - 8500, raf = 0, dead = false;
+    VB.samplePlan().then(function (plan) {
       if (dead) return;
-      plan = VB.plan(e, takes, srcs);
       (function frame(now) {
         if (dead) return;
         var o = once ? 14 : ((now - start) / 1000) % plan.outDur;

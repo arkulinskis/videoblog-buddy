@@ -11,7 +11,7 @@ from anvil.tables import app_tables
 import anvil.tables as tables
 
 from . import common as C
-from . import Clean, DemoData, Sample
+from . import Clean, DemoData, Lifetime, Sample
 
 BADGES = [
     ("first_take", "First take", "\U0001F3AC", "Record your first take"),
@@ -129,6 +129,11 @@ def _products(me):
     return [product_dict(p) for p in app_tables.products.search(tables.order_by("created"), owner=me)]
 
 
+def _shots(e):
+    """How many 3D shots an edit has."""
+    return sum(len(s.get("shots") or []) for s in (e or {}).get("scenes") or [] if isinstance(s, dict))
+
+
 def _video_patch(v, patch, me):
     """Apply allowed fields from patch to the video row. Returns an error message or None."""
     patch = patch if isinstance(patch, dict) else {}
@@ -195,6 +200,9 @@ def _video_patch(v, patch, me):
     if "edit" in patch:
         ids = {t.get_id() for t in app_tables.takes.search(video=v)}
         ch["edit"] = Clean.edit(patch.get("edit"), ids)
+        shots = _shots(ch["edit"])
+        if shots > max(1, _shots(v["edit"])) and not Lifetime.unlocked(me):  # (what a video already has, it keeps)
+            return "One 3D shot per video is free. More are part of lifetime access."
     if "duration" in patch:
         ch["duration"] = Clean.num(patch.get("duration"), 0, Clean.MAX_SECONDS, 0, 1)
     if "publish" in patch:
@@ -505,7 +513,7 @@ def export_logged(video_id, info):
     app_tables.exports.add_row(owner=me, video=v, seconds=Clean.num(info.get("seconds"), 0, Clean.MAX_SECONDS, 0, 1),
                                aspect=Clean.pick(info.get("aspect"), Clean.ASPECTS, "16:9"),
                                format=Clean.pick(info.get("format"), ("mp4", "webm"), "webm"),
-                               quality=Clean.pick(info.get("quality"), ("720", "1080"), "1080"), created=C.now(), is_demo=False)
+                               quality=Clean.pick(info.get("quality"), ("720", "1080", "4k"), "1080"), created=C.now(), is_demo=False)
     if v["status"] in ("idea", "script", "recorded"):
         v.update(status="edited", updated=C.now())
     st = stats(me)

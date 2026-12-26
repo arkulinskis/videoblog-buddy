@@ -63,7 +63,8 @@
           var src = { take: t, id: t.id, kind: 'video', duration: m.duration || t.duration, offset: t.cam_offset || 0, blob: r[0].blob,
             main: { el: m, img: m, w: m.videoWidth || (t.main && t.main.w) || 1280, h: m.videoHeight || (t.main && t.main.h) || 720 },
             cam: c ? { el: c, img: c, w: c.videoWidth || 640, h: c.videoHeight || 480 } : null,
-            hasAudio: !!(t.main && t.main.audio), frame: function () {},
+            hasAudio: !!(t.main && t.main.audio),
+            frame: function (s) { src.camGone = !!c && s - src.offset > c.duration + 0.5; },   // the camera was unplugged before the end: no frozen face
             release: function () { els.forEach(function (e) { e.pause(); e.removeAttribute('src'); e.load(); }); urls.forEach(URL.revokeObjectURL); } };
           return src;
         });
@@ -106,6 +107,23 @@
     }
     return out;
   }
+  /* The sound of a recorded take in one channel at `rate`, read minute by minute at its true times (decodeAudioData would
+     drop the silence before a microphone that started late, and needs the whole take in memory). null: not a WebM we read. */
+  VB.monoSound = async function (blob, dur, rate, each) {
+    if (!window.AudioDecoder || !VB.webm) return null;
+    var w = await VB.webm(blob); if (!w || !w.audio) return null;
+    var out = new Float32Array(Math.ceil(dur * rate)), step = 48000 / rate;
+    for (var a = 0; a < dur; a += 60) {
+      var b = Math.min(dur, a + 60), p = await VB.pcm(blob, w.audio, a, b), base = Math.round(a * rate), n = Math.floor(p[0].length / step);
+      for (var i = 0; i < n && base + i < out.length; i++) {
+        var s = 0, j0 = Math.floor(i * step), j1 = Math.floor((i + 1) * step);
+        for (var j = j0; j < j1; j++) s += p[0][j] + p[1][j];
+        out[base + i] = s / (2 * (j1 - j0));
+      }
+      if (each) each(b / dur);
+    }
+    return out;
+  };
   /* -> Promise of {env: Float32Array dB, rate} or null (no sound) */
   VB.analyze = function (src) {
     var t = src.take, key = t.sample ? 'sample-' + t.sample : t.key;
@@ -118,16 +136,18 @@
     } else if (!src.blob || !(t.main && t.main.audio)) {
       p = Promise.resolve(null);
     } else {
-      p = VB.vault.meta.get('env:' + key).then(function (saved) {
+      p = VB.vault.meta.get('env2:' + key).then(function (saved) {
         if (saved && saved.length) return { env: Float32Array.from(saved), rate: RATE };
-        if (src.blob.size > 1.6e9) return null;
-        return src.blob.arrayBuffer().then(function (ab) {
-          var dur = src.duration || t.duration || 60;
-          var oc2 = new OfflineAudioContext(1, Math.ceil((dur + 2) * 8000), 8000);
-          return oc2.decodeAudioData(ab);
-        }).then(function (buf2) {
-          var env = envelope(buf2.getChannelData(0), buf2.sampleRate);
-          VB.vault.meta.set('env:' + key, Array.from(env, function (v) { return Math.round(v * 10) / 10; }));
+        var dur = src.duration || t.duration || 60;
+        return VB.monoSound(src.blob, dur, 8000).then(function (own) {
+          if (own) return { d: own, sr: 8000 };
+          if (src.blob.size > 1.6e9) return null;
+          return src.blob.arrayBuffer().then(function (ab) { return new OfflineAudioContext(1, Math.ceil((dur + 2) * 8000), 8000).decodeAudioData(ab); })
+            .then(function (buf2) { return { d: buf2.getChannelData(0), sr: buf2.sampleRate }; });
+        }).then(function (snd) {
+          if (!snd) return null;
+          var env = envelope(snd.d, snd.sr);
+          VB.vault.meta.set('env2:' + key, Array.from(env, function (v) { return Math.round(v * 10) / 10; }));
           return { env: env, rate: RATE };
         });
       })['catch'](function (e) { console.warn('no audio analysis', e); return null; });
@@ -168,12 +188,14 @@
 
   /* ------------------------------------------------------------------ zooms */
   /* Regions that zoom in on clicks; clicks close together share one region that pans between them. */
-  VB.autoZooms = function (clicks, level) {
-    var out = [];
+  /* zoom (edit.zoom): level, lead (seconds before the click the zoom starts), hold (seconds it stays after), travel (seconds
+     to move in). Without them: 0.7 / 2.4 / 0.55, as before they could be changed. */
+  VB.autoZooms = function (clicks, zoom) {
+    var out = [], o = typeof zoom === 'object' && zoom ? zoom : { level: zoom }, level = o.level, lead = o.lead == null ? 0.7 : o.lead, hold = o.hold == null ? 2.4 : o.hold;
     (clicks || []).slice().sort(function (a, b) { return a[0] - b[0]; }).forEach(function (c) {
       var l = out[out.length - 1];
-      if (l && c[0] - 0.6 < l.e + 1.2) { l.e = c[0] + 2.4; l.pts.push([c[0], c[1], c[2]]); }
-      else out.push({ s: Math.max(0, c[0] - 0.7), e: c[0] + 2.4, z: level || 1.7, pts: [[c[0], c[1], c[2]]], auto: true });
+      if (l && c[0] - lead + 0.1 < l.e + 1.2) { l.e = c[0] + hold; l.pts.push([c[0], c[1], c[2]]); }
+      else out.push({ s: Math.max(0, c[0] - lead), e: c[0] + hold, z: level || 1.7, pts: [[c[0], c[1], c[2]]], auto: true });
     });
     return out;
   };
@@ -185,11 +207,12 @@
     }
     var l = pts[pts.length - 1]; return [l[1], l[2]];
   }
-  VB.zoomAt = function (zooms, t) {
+  VB.zoomAt = function (zooms, t, travel) {
+    var into = travel || 0.55, back = into * 0.65 / 0.55;
     for (var i = 0; i < (zooms || []).length; i++) {
       var r = zooms[i];
       if (t >= r.s && t <= r.e) {
-        var k = Math.min(VB.ease((t - r.s) / 0.55), VB.ease((r.e - t) / 0.65));
+        var k = Math.min(VB.ease((t - r.s) / into), VB.ease((r.e - t) / back));
         var c = centerAt(r.pts, t);
         return { z: 1 + (r.z - 1) * k, x: VB.lerp(0.5, c[0], k), y: VB.lerp(0.5, c[1], k), k: k };
       }
@@ -233,7 +256,7 @@
         var len = (k[1] - k[0]) / speed; segs.push({ a: k[0], b: k[1], o: so, len: len }); so += len;
       });
       if (!segs.length) return;
-      var zooms = sc.zooms && sc.zooms.length ? sc.zooms : (edit.zoom && edit.zoom.auto && t.mode !== 'cam' ? VB.autoZooms(t.clicks, edit.zoom.level) : []);
+      var zooms = sc.zooms && sc.zooms.length ? sc.zooms : (edit.zoom && edit.zoom.auto && t.mode !== 'cam' ? VB.autoZooms(t.clicks, edit.zoom) : []);
       var ps = { sc: sc, i: i, type: 'take', take: t, src: src || null, start: o, dur: so, segs: segs, speed: speed, zooms: zooms };
       if (t.words && t.words.words && t.words.words.length) {
         ps.words = VB.keptWords(ps);
@@ -567,7 +590,7 @@
 
   /* ------------------------------------------------------------------ one frame */
   function layoutOf(plan, s) {
-    var e = plan.edit, t = s.take, cam = Object.assign({}, e.cam, s.sc.cam || {}), has = !!(s.src && s.src.cam) && !cam.hidden;
+    var e = plan.edit, t = s.take, cam = Object.assign({}, e.cam, s.sc.cam || {}), has = !!(s.src && s.src.cam) && !cam.hidden && !s.src.camGone;
     var lay = s.sc.layout || e.layout;
     if (t.mode === 'cam') return { lay: 'full', cam: cam, has: false };
     if (!has && (lay === 'stack' || lay === 'side' || lay === 'cam' || lay === 'pip')) lay = lay === 'cam' ? 'full' : 'screen';
@@ -584,16 +607,36 @@
     }
     return looksFor.val;
   }
+  /* The screen in its place: flat, or as a slab in space while a 3D shot is on (vb-shots.js; without WebGL it stays flat). */
+  function drawScreen(g, main, R, zoom, rad, cover, shadow, bx, t, W, H, shot) {
+    if (shot && shot.on > 0.002 && VB.drawShot) {
+      var z = zoom ? zoom.z : 1, D = cover ? R : fit(main.w / z, main.h / z, R);
+      var done = VB.drawShot(g, W, H, D, shot, rad, shadow, function (pg) {
+        pg.fillStyle = '#000'; pg.fillRect(D.x, D.y, D.w, D.h);
+        drawBoxes(pg, main, drawInto(pg, main, R, zoom, 0, cover, 0), bx, t, W, H);
+      });
+      if (done) return done;
+    }
+    drawBoxes(g, main, drawInto(g, main, R, zoom, rad, cover, shadow), bx, t, W, H);
+    return null;
+  }
+  /* The camera bubble floats in front of the slab: it slides a little against the turn. */
+  function drawBubble(g, cam, W, H, set, tilt) {
+    if (!tilt) { bubble(g, cam, W, H, set); return; }
+    var m = Math.min(W, H);
+    g.save(); g.translate(-tilt.x * m * 0.06, tilt.y * m * 0.03); bubble(g, cam, W, H, set); g.restore();
+  }
   function drawTake(g, W, H, plan, L, o, opt) {
-    var e = plan.edit, s = L.s, src = s.src, m = Math.min(W, H);
+    var e = plan.edit, s = L.s, src = s.src, m = Math.min(W, H), only = opt && opt.only;   // only: one layer, on a clear canvas (vb-nd.js)
     if (!src || src.missing) {
+      if (only && only !== 'screen') return;
       g.fillStyle = '#181818'; g.fillRect(0, 0, W, H); g.fillStyle = '#aaa'; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.font = '500 ' + fontPx(W, H, 0.04) + 'px Roboto, Arial';
       g.fillText(src && src.missing ? '“' + (s.take.label || 'Take') + '” is on another computer' : 'Loading…', W / 2, H / 2);
       return;
     }
     src.frame(L.srcT);
-    var Lo = layoutOf(plan, s), pad = (e.pad || 0) * m, rad = (e.pad > 0.004 ? e.radius || 0 : 0) * m / 1080, zoom = VB.zoomAt(s.zooms, L.srcT);
+    var Lo = layoutOf(plan, s), pad = (e.pad || 0) * m, rad = (e.pad > 0.004 ? e.radius || 0 : 0) * m / 1080, zoom = VB.zoomAt(s.zooms, L.srcT, e.zoom && e.zoom.travel);
     var main = src.main, cam = src.cam, lk = opt && opt.noLook ? null : looksFor(e);
     if (lk) {
       if (s.take.mode === 'cam') main = VB.gradeSource('main', main, lk.cam, o);
@@ -602,26 +645,29 @@
         if (lk.screen) main = VB.gradeSource('main', main, lk.screen, o);
       }
     }
-    var bx = s.sc.boxes, t = L.srcT;
+    var bx = s.sc.boxes, t = L.srcT, shot = VB.shotAt && s.sc.shots ? VB.shotAt(s.sc.shots, t) : null, tilt;
     if (Lo.lay === 'full' || Lo.lay === 'camfull') {
       var img = Lo.lay === 'full' ? main : cam;
-      background(g, W, H, e.bg, img);
+      if (!only || only === 'bg') background(g, W, H, e.bg, img);
+      if (only && only !== (Lo.lay === 'full' && s.take.mode !== 'cam' ? 'screen' : 'cam')) return;
       var R = { x: pad, y: pad, w: W - 2 * pad, h: H - 2 * pad };
       var mf = drawInto(g, img, R, null, rad, true, pad ? m * 0.03 : 0);
       if (Lo.lay === 'full') drawBoxes(g, img, mf, bx, t, W, H);
       return;
     }
-    background(g, W, H, e.bg, main);
+    if (!only || only === 'bg') background(g, W, H, e.bg, main);
+    if (only && only !== 'screen' && only !== 'cam') return;
+    var scr = only !== 'cam'; if (only === 'screen') Lo.has = false;
     if (Lo.lay === 'stack') {
       var sh = (W - 2 * pad) * main.h / main.w, top = { x: pad, y: pad, w: W - 2 * pad, h: Math.min(sh, H * 0.55) };
-      drawBoxes(g, main, drawInto(g, main, top, zoom, rad, false, pad ? m * 0.03 : 0), bx, t, W, H);
+      if (scr) drawScreen(g, main, top, zoom, rad, false, pad ? m * 0.03 : 0, bx, t, W, H, shot);
       var bot = { x: pad, y: top.y + top.h + pad, w: W - 2 * pad, h: H - top.h - 3 * pad };
       if (Lo.has) drawInto(g, cam, bot, null, rad, true, pad ? m * 0.03 : 0);
       return;
     }
     if (Lo.lay === 'side') {
       var lw = (W - 3 * pad) * 0.7, left = { x: pad, y: pad, w: lw, h: H - 2 * pad };
-      drawBoxes(g, main, drawInto(g, main, left, zoom, rad, false, pad ? m * 0.03 : 0), bx, t, W, H);
+      if (scr) drawScreen(g, main, left, zoom, rad, false, pad ? m * 0.03 : 0, bx, t, W, H, shot);
       var right = { x: pad * 2 + lw, y: pad + (H - 2 * pad) * 0.12, w: W - 3 * pad - lw, h: (H - 2 * pad) * 0.76 };
       if (Lo.has) drawInto(g, cam, right, null, rad || m * 0.02, true, m * 0.03);
       return;
@@ -629,19 +675,20 @@
     if (Lo.lay === 'crop') {
       var f = s.take.clicks && s.take.clicks.length ? VB.focusAt(s.take.clicks, L.srcT) : [0.5, 0.5];
       var cz = zoom.k > 0 ? zoom : { z: 1, x: f[0], y: f[1] };
-      drawBoxes(g, main, drawInto(g, main, { x: 0, y: 0, w: W, h: H }, cz, 0, true, 0), bx, t, W, H);
-      if (Lo.has) bubble(g, cam, W, H, Lo.cam);
+      if (scr) tilt = drawScreen(g, main, { x: 0, y: 0, w: W, h: H }, cz, 0, true, 0, bx, t, W, H, shot);
+      if (Lo.has) drawBubble(g, cam, W, H, Lo.cam, tilt);
       return;
     }
     var area = { x: pad, y: pad, w: W - 2 * pad, h: H - 2 * pad };
-    drawBoxes(g, main, drawInto(g, main, area, zoom, rad, false, pad ? m * 0.03 : 0), bx, t, W, H);
-    if (Lo.lay === 'pip' && Lo.has) bubble(g, cam, W, H, Lo.cam);
+    if (scr) tilt = drawScreen(g, main, area, zoom, rad, false, pad ? m * 0.03 : 0, bx, t, W, H, shot);
+    if (Lo.lay === 'pip' && Lo.has) drawBubble(g, cam, W, H, Lo.cam, tilt);
   }
-  /* Draw output time o. opt: {product, noTransitions, hideTextId} */
+  /* Draw output time o. opt: {product, noTransitions, hideTextId, only: 'bg' | 'screen' | 'cam' | 'text' | 'captions' | 'frames'} */
+  VB.layoutOf = layoutOf;
   VB.render = function (g, W, H, plan, o, opt) {
-    opt = opt || {};
+    opt = opt || {}; var only = opt.only;
     g.save();
-    g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+    if (!only || only === 'bg') { g.fillStyle = '#000'; g.fillRect(0, 0, W, H); }
     var L = VB.locate(plan, o), e = plan.edit;
     if (!L) {
       g.fillStyle = '#181818'; g.fillRect(0, 0, W, H); g.fillStyle = '#9a9a9a'; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -649,28 +696,28 @@
       g.restore(); return null;
     }
     var hasFrames = !opt.noFrames && e.frames && e.frames.length && VB.drawFrames;
-    if (L.s.type === 'card') drawCard(g, W, H, L.s.sc, L.local, L.s.dur, opt);
+    if (L.s.type === 'card') { if (!only || only === 'bg') drawCard(g, W, H, L.s.sc, L.local, L.s.dur, opt); }
     else {
       drawTake(g, W, H, plan, L, o, opt);
-      (L.s.sc.texts || []).forEach(function (tx) {
+      if (!only || only === 'text') (L.s.sc.texts || []).forEach(function (tx) {
         if (L.srcT >= tx.s && L.srcT <= tx.e && tx.id !== opt.hideTextId) drawText(g, W, H, tx, (L.srcT - tx.s) / L.s.speed, (tx.e - tx.s) / L.s.speed);
       });
-      if (!opt.noCaptions) drawCaptions(g, W, H, e, L.s, L.srcT, e.progress, hasFrames && e.captions && e.captions.on ? VB.frameFloor(W, H, plan, o, L) : 0);
+      if (!opt.noCaptions && (!only || only === 'captions')) drawCaptions(g, W, H, e, L.s, L.srcT, e.progress, hasFrames && e.captions && e.captions.on ? VB.frameFloor(W, H, plan, o, L) : 0);
     }
     var m = Math.min(W, H);
-    if (e.watermark && L.s.type !== 'card') {
+    if (e.watermark && L.s.type !== 'card' && (!only || only === 'text')) {
       var cpos = (L.s.sc.cam && L.s.sc.cam.pos) || e.cam.pos || 'br', left = cpos === 'br';
       var wx = left ? m * 0.03 : W - m * 0.03, wy = H - m * 0.03 - (e.progress ? m * 0.012 : 0);
       g.globalAlpha = 0.75; g.font = '700 ' + fontPx(W, H, 0.026) + 'px Roboto, Arial'; g.textAlign = left ? 'left' : 'right'; g.textBaseline = 'alphabetic';
       g.lineWidth = m * 0.005; g.strokeStyle = 'rgba(0,0,0,.5)'; g.strokeText(e.watermark, wx, wy);
       g.fillStyle = '#fff'; g.fillText(e.watermark, wx, wy); g.globalAlpha = 1;
     }
-    if (e.progress && plan.outDur > 0) {
+    if (e.progress && plan.outDur > 0 && (!only || only === 'text')) {
       var ph = Math.max(3, m * 0.008);
       g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(0, H - ph, W, ph);
       g.fillStyle = '#e62117'; g.fillRect(0, H - ph, W * clamp(o / plan.outDur, 0, 1), ph);
     }
-    if (!opt.noTransitions && e.transition !== 'cut') {
+    if (!opt.noTransitions && !only && e.transition !== 'cut') {
       var s = L.s, d = Math.min(o - s.start, s.start + s.dur - o), first = L.si === 0, last = L.si === plan.scenes.length - 1;
       var edgeIn = o - s.start, edgeOut = s.start + s.dur - o, a = 0, T = 0.28;
       if (edgeIn < T && (!first || e.transition === 'fade')) a = Math.max(a, 1 - edgeIn / T);
@@ -678,7 +725,7 @@
       if (a > 0 && d >= 0) { g.globalAlpha = VB.ease(a); g.fillStyle = e.transition === 'dip' ? '#fff' : '#000'; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
     }
     // Frames go on last, so they stay put when the scene under them changes (like a TV studio graphic).
-    if (hasFrames) VB.drawFrames(g, W, H, plan, o, L, opt);
+    if (hasFrames && (!only || only === 'frames')) VB.drawFrames(g, W, H, plan, o, L, opt);
     g.restore();
     return L;
   };
@@ -762,7 +809,7 @@
         if (t >= L.seg.b - 0.025 || el.ended) { self.o = s.start + L.seg.o + L.seg.len + 0.0005; active = null; if (self.o >= plan.outDur - 0.001) finish(); return; }
         if (t < L.seg.a - 0.3) return;  // still seeking into place
         self.o = s.start + L.seg.o + (t - L.seg.a) / s.speed;
-        if (cam) { var ct = t - s.src.offset; if (cam.paused) cam.play()['catch'](function () {}); if (Math.abs(cam.currentTime - ct) > 0.25) cam.currentTime = Math.max(0, ct); }
+        if (cam) { var ct = t - s.src.offset; if (cam.paused && !cam.ended) cam.play()['catch'](function () {}); if (!cam.ended && Math.abs(cam.currentTime - ct) > 0.25) cam.currentTime = Math.max(0, ct); }
         return;
       }
       if (active !== key) { pauseAll([]); active = key; stopSample(); }

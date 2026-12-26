@@ -19,7 +19,7 @@ import anvil.server
 from anvil import alert, confirm
 from anvil.js import window
 
-from . import router, state
+from . import lifetime, router, state
 
 VB = window.VB
 UI = window.UI
@@ -45,6 +45,10 @@ def _bridge(kind, payload_json):
         if kind == "call":
             call = anvil.server.call_s if p.get("quiet") else anvil.server.call
             return json.dumps({"result": call(p["fn"], *(p.get("args") or []))})
+        if kind == "pay":      # {gate, unlocked}: is there a price, and does this person have lifetime access
+            return json.dumps({"result": {"gate": lifetime.gate_on(), "unlocked": lifetime.unlocked()}})
+        if kind == "offer":    # a paid feature was asked for: True if it may be used, otherwise the offer is shown
+            return json.dumps({"result": lifetime.gate(p.get("feature"))})
         return json.dumps({"error": "Unknown request: %s" % kind})
     except Exception as e:
         kind_of = type(e).__name__  # (some of Anvil's exception classes aren't in the validator's stubs)

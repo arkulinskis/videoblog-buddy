@@ -802,20 +802,25 @@ native_deps:
 
     <!-- Prepsto feedback panel: every "Submit feedback" link and button opens it (it is the only feedback channel). No floating button, no cookies, nothing loads until it is opened. Codes: APP_MAKER/prepsto-links.json -->
     <script src="https://prepsto.com/_/theme/widget.js" data-prepsto="6nb7x2q" data-button="false" data-label="Submit feedback" async></script>
-    <link rel="stylesheet" href="_/theme/icons.css?v=4e91daff1a">
-    <link rel="stylesheet" href="_/theme/app.css?v=4c840407d2">
-    <script src="_/theme/app-kit.js?v=89dadf0094"></script>
-    <script src="_/theme/vb-kit.js?v=f502956bca"></script>
-    <script src="_/theme/vb-core.js?v=11c6b9c524"></script>
-    <script src="_/theme/vb-engine.js?v=8bf666520c"></script>
-    <script src="_/theme/vb-recorder.js?v=7b85d75c25"></script>
+    <link rel="stylesheet" href="_/theme/icons.css?v=d58c99175a">
+    <link rel="stylesheet" href="_/theme/app.css?v=a0af204a50">
+    <script src="_/theme/app-kit.js?v=f6e184b767"></script>
+    <script src="_/theme/vb-kit.js?v=524322361d"></script>
+    <script src="_/theme/vb-core.js?v=aa50235932"></script>
+    <script src="_/theme/vb-engine.js?v=cc3e562554"></script>
+    <script src="_/theme/vb-tracks.js?v=b6191e04fd"></script>
+    <script src="_/theme/vb-export.js?v=bbcb629665"></script>
+    <script src="_/theme/vb-shots.js?v=6e343dc8e7"></script>
+    <script src="_/theme/vb-action.js?v=6b981b8751"></script>
+    <script src="_/theme/vb-recorder.js?v=5cb523ea1b"></script>
     <script src="_/theme/vb-templates.js?v=5f27c5ecf9"></script>
-    <script src="_/theme/vb-words.js?v=92e869e35a"></script>
+    <script src="_/theme/vb-words.js?v=e26d2dff15"></script>
     <script src="_/theme/vb-youtube.js?v=048789abc2"></script>
     <script src="_/theme/vb-write.js?v=9f0c5baaf1"></script>
     <script src="_/theme/vb-sound.js?v=c90393f082"></script>
     <script src="_/theme/vb-studio.js?v=d8d7537079"></script>
-    <script src="_/theme/vb-screens.js?v=ca41976b2d"></script>
+    <script src="_/theme/vb-screens.js?v=3ea6efb4a2"></script>
+    <script defer src="_/theme/vb-nd.js?v=e665666222"></script>
 package_name: VideoBlog_Buddy
 runtime_options:
   client_version: '3'

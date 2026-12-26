@@ -170,6 +170,10 @@
   }
   UI.api = function (fn) { return send('call', { fn: fn, args: Array.prototype.slice.call(arguments, 1), quiet: false }).then(expected); };
   UI.apiQuiet = function (fn) { return send('call', { fn: fn, args: Array.prototype.slice.call(arguments, 1), quiet: true }).then(expected); };
+  /* The one-time price (client_code/lifetime.py). UI.pay() -> {gate, unlocked}; UI.paid(feature) -> true when it may be used,
+     else the offer is shown and it is false. */
+  UI.pay = function () { return send('pay'); };
+  UI.paid = function (feature) { return send('offer', { feature: feature }); };
   window.addEventListener('unhandledrejection', function (e) {
     if (e.reason && e.reason.uiApi) { e.preventDefault(); UI.toast(e.reason.message, 'error'); }
   });

@@ -42,6 +42,8 @@ MAX_TEXTS = 40
 MAX_MARKERS = 400
 MAX_CLICKS = 4000
 MAX_BOXES = 30
+MAX_SHOTS = 40
+SHOT_KINDS = ("left", "right", "table", "orbit", "push", "float")
 MAX_WORDS = 12000
 MAX_SECONDS = 4 * 3600
 
@@ -132,6 +134,18 @@ def zooms(v):
             pts = [[a, 0.5, 0.5]]
         out.append({"s": a, "e": b, "z": num(z.get("z"), 1.1, 3, 1.6, 2), "pts": pts, "auto": bool(z.get("auto"))})
     out.sort(key=lambda z: z["s"])
+    return out
+
+
+def shots(v):
+    """3D shots of a take: [{s, e, k}], in order, never overlapping."""
+    out = []
+    for q in sorted((x for x in _lst(v) if isinstance(x, dict)), key=lambda x: num(x.get("s"), 0, MAX_SECONDS))[:MAX_SHOTS]:
+        a, b = num(q.get("s"), 0, MAX_SECONDS), num(q.get("e"), 0, MAX_SECONDS)
+        if out:
+            a = max(a, out[-1]["e"])
+        if b - a >= 0.8 and q.get("k") in SHOT_KINDS:
+            out.append({"s": a, "e": b, "k": q["k"]})
     return out
 
 
@@ -271,7 +285,7 @@ def scene(v, take_ids):
         return None
     out = {"id": sid, "type": "take", "take": take, "in": a, "out": b, "cuts": pairs(v.get("cuts"), MAX_CUTS),
            "speed": num(v.get("speed"), 0.5, 2, 1, 2), "layout": pick(v.get("layout"), LAYOUTS + ("",), ""),
-           "zooms": zooms(v.get("zooms")), "texts": texts(v.get("texts")), "boxes": boxes(v.get("boxes")), "mute": bool(v.get("mute"))}
+           "zooms": zooms(v.get("zooms")), "shots": shots(v.get("shots")), "texts": texts(v.get("texts")), "boxes": boxes(v.get("boxes")), "mute": bool(v.get("mute"))}
     if isinstance(v.get("cam"), dict) and v.get("cam"):
         out["cam"] = cam(v.get("cam"), partial=True)
     return out
@@ -290,7 +304,9 @@ def edit(v, take_ids):
     sfx = _dct(v.get("sfx"))
     return {"v": 1, "aspect": pick(v.get("aspect"), ASPECTS, "16:9"), "layout": pick(v.get("layout"), LAYOUTS, "pip"),
             "bg": pick(v.get("bg"), BGS, "red"), "pad": num(v.get("pad"), 0, 0.16, 0.05), "radius": num(v.get("radius"), 0, 40, 14, 0),
-            "cam": cam(v.get("cam")), "zoom": {"auto": zoom.get("auto") is not False, "level": num(zoom.get("level"), 1.2, 3, 1.7, 2)},
+            "cam": cam(v.get("cam")), "zoom": {"auto": zoom.get("auto") is not False, "level": num(zoom.get("level"), 1.2, 3, 1.7, 2),
+                     "lead": num(zoom.get("lead"), 0, 3, 0.7, 2), "hold": num(zoom.get("hold"), 0.8, 8, 2.4, 2),
+                     "travel": num(zoom.get("travel"), 0.2, 1.5, 0.55, 2)},
             "transition": pick(v.get("transition"), TRANSITIONS, "fade"), "voice": num(v.get("voice"), 0, 2, 1, 2),
             "music": {"vol": num(music.get("vol"), 0, 1, 0.25, 2), "name": s(music.get("name"), 120), "duck": music.get("duck") is not False,
                       "gen": pick(music.get("gen"), BEATS, "")},

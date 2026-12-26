@@ -63,7 +63,11 @@
     en_base: { id: 'onnx-community/whisper-base.en', label: 'English, more accurate (150 MB)' },
     multi: { id: 'onnx-community/whisper-tiny', label: 'Any language (40 MB)' }
   };
-  function decodeMono(blob, rate) {
+  function decodeMono(blob, rate, dur) {
+    /* a take recorded here: read at its true times (a microphone that started late keeps its silence); anything else: decode it whole */
+    return Promise.resolve(dur ? VB.monoSound(blob, dur, rate) : null).then(function (own) { return own || decodeWhole(blob, rate); });
+  }
+  function decodeWhole(blob, rate) {
     if (blob.size > 1.6e9) return Promise.reject(new Error('This take is too big to read the sound from.'));
     return blob.arrayBuffer().then(function (buf) {
       var ac = new OfflineAudioContext(1, rate, rate);
@@ -99,7 +103,7 @@
     if (!(t.main && t.main.audio)) return Promise.reject(new Error('This take has no sound to write down.'));
     var m = VB.MODELS[lang] || VB.MODELS.en;
     prog(0.03, 'Reading the sound…');
-    return decodeMono(src.blob, 16000).then(function (audio) {
+    return decodeMono(src.blob, 16000, src.duration || t.duration).then(function (audio) {
       return runAsr(audio, m.id, null, prog);  // English-only models refuse a language; the multilingual one detects it
     }).then(function (msg) {
       var words = [];

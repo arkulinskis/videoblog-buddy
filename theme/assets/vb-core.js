@@ -204,8 +204,8 @@
       if (!window.indexedDB) return rej(new Error('This browser can\'t store recordings (no IndexedDB). Try Chrome, Edge or Firefox.'));
       var r = indexedDB.open('videoblogbuddy-vault', 1);
       r.onupgradeneeded = function () { var d = r.result; ['files', 'chunks', 'meta'].forEach(function (n) { if (!d.objectStoreNames.contains(n)) d.createObjectStore(n); }); };
-      r.onsuccess = function () { res(r.result); };
-      r.onerror = function () { rej(r.error || new Error('Couldn\'t open the recordings store.')); };
+      r.onsuccess = function () { r.result.onclose = r.result.onversionchange = function () { r.result.close(); dbp = null; }; res(r.result); };  // the browser may close it (storage cleared): open it again next time
+      r.onerror = function () { dbp = null; rej(r.error || new Error('Couldn\'t open the recordings store.')); };
     });
     return dbp;
   }
@@ -230,7 +230,18 @@
       var rec = Object.assign({ blob: blob, size: blob.size, type: blob.type, created: Date.now() }, info || {});
       return req('files', 'readwrite', function (s) { return s.put(rec, key); });
     },
-    get: function (key) { return req('files', 'readonly', function (s) { return s.get(key); }).then(function (r) { return r || null; }); },
+    /* A file. When the disk had no room for a second copy, the record only names the recording's one-second pieces: they are joined here. */
+    get: function (key) {
+      return req('files', 'readonly', function (s) { return s.get(key); }).then(function (r) {
+        if (!r || !r.pieces) return r || null;
+        return VB.vault.chunksFor(r.pieces.rid, r.pieces.part).then(function (list) {
+          return list.length ? Object.assign({}, r, { blob: new Blob(list, { type: r.type }) }) : null;
+        });
+      });
+    },
+    putPieces: function (key, rid, part, size, type) {
+      return req('files', 'readwrite', function (s) { return s.put({ pieces: { rid: rid, part: part }, size: size, type: type, created: Date.now(), name: part }, key); });
+    },
     has: function (key) { return req('files', 'readonly', function (s) { return s.count(key); }).then(function (n) { return n > 0; }, function () { return false; }); },
     del: function (key) { return req('files', 'readwrite', function (s) { return s['delete'](key); }); },
     keys: function () { return req('files', 'readonly', function (s) { return s.getAllKeys(); }).then(function (k) { return k || []; }, function () { return []; }); },
@@ -250,7 +261,39 @@
       }, function () { return []; });
     },
     /* Removing a take's files: both tracks. */
-    dropTake: function (key) { return Promise.all([VB.vault.del('take:' + key + ':main'), VB.vault.del('take:' + key + ':cam')]).catch(function () {}); },
+    dropTake: function (key) {
+      var names = ['take:' + key + ':main', 'take:' + key + ':cam'];
+      return Promise.all(names.map(function (n) { return req('files', 'readonly', function (s) { return s.get(n); }); })).then(function (r) {
+        var rid = (r[0] && r[0].pieces || r[1] && r[1].pieces || {}).rid;
+        return Promise.all(names.map(VB.vault.del).concat([VB.vault.meta.del('pending:' + key), rid ? VB.vault.dropChunks(rid) : null]));
+      })['catch'](function (e) { console.warn('could not delete the files of take ' + key, e); });
+    },
+    /* A saved take the studio doesn't list yet (still on the review screen, or the server couldn't be reached). It stays
+       in `pending` until take_add worked, so a closed tab can't lose it: the Studio offers it again. */
+    pend: function (info, videoId) {
+      var keep = {}; Object.keys(info).forEach(function (k) { if (k !== 'mainBlob' && k !== 'camBlob') keep[k] = info[k]; });
+      return req('meta', 'readwrite', function (s) { return s.put({ info: keep, videoId: videoId || null, at: Date.now() }, 'pending:' + info.key); });
+    },
+    settle: function (key) { return VB.vault.meta.del('pending:' + key); },
+    /* One tab at a time owns a recording: a Web Lock, let go by the browser when the tab closes or crashes. -> release() */
+    own: function (rid) {
+      var letGo = function () {}, done = false;
+      if (navigator.locks) navigator.locks.request('vbb-take:' + rid, function () { return done ? null : new Promise(function (ok) { letGo = ok; }); })['catch'](function () {});
+      return function () { done = true; letGo(); };
+    },
+    owned: function () {
+      if (!navigator.locks || !navigator.locks.query) return Promise.resolve([]);
+      return navigator.locks.query().then(function (q) { return (q.held || []).concat(q.pending || []).map(function (l) { return String(l.name).replace('vbb-take:', ''); }); }, function () { return []; });
+    },
+    /* Room left, and how many minutes of recording fit in it. -> {free, minutes} or null (the browser won't say) */
+    room: function (mode, quality) {
+      return VB.vault.usage().then(function (u) {
+        if (!u || !u.quota) return null;
+        var free = Math.max(0, u.quota - u.used), hi = quality === '1080';
+        var perSec = ((mode === 'cam' ? 3.5e6 : hi ? 6e6 : 3.5e6) + (mode === 'screen_cam' ? 1.8e6 : 0) + 128000) / 8;
+        return { free: free, minutes: free / perSec / 60 };
+      });
+    },
     /* Recording safety net: every second of a recording is written here, so a crash loses at most a second. */
     chunk: function (rid, part, n, blob) {
       return req('chunks', 'readwrite', function (s) { return s.put(blob, rid + '|' + part + '|' + String(n).padStart(6, '0')); });
@@ -268,11 +311,26 @@
       set: function (k, v) { return req('meta', 'readwrite', function (s) { return s.put(v, k); }).catch(function () {}); },
       del: function (k) { return req('meta', 'readwrite', function (s) { return s['delete'](k); }).catch(function () {}); }
     },
-    /* Unfinished recordings (the tab crashed or closed mid-take): [{rid, info, size}] */
+    /* Recordings no video has yet: [{rid, info, size, saved}]. The tab closed mid-take (pieces only), or it closed on the
+       review screen / the server couldn't be reached (saved: a whole take). Never one another open tab is busy with. */
     orphans: function () {
-      return db().then(function (d) {
+      return Promise.all([db(), VB.vault.owned()]).then(function (ready) {
+        var d = ready[0], owned = ready[1];
         return new Promise(function (res) {
-          var found = {}, tx = d.transaction(['chunks', 'meta'], 'readonly');
+          var found = {}, waiting = [], used = {}, sizes = {}, tx = d.transaction(['chunks', 'meta', 'files'], 'readonly');
+          tx.objectStore('files').openCursor().onsuccess = function (e) {
+            var c = e.target.result;
+            if (!c) return;
+            if (c.value.pieces) used[c.value.pieces.rid] = true;
+            var k = String(c.key).split(':')[1]; sizes[k] = (sizes[k] || 0) + (c.value.size || 0);
+            c['continue']();
+          };
+          tx.objectStore('meta').openCursor(IDBKeyRange.bound('pending:', 'pending:\uffff')).onsuccess = function (e) {
+            var c = e.target.result;
+            if (!c) return;
+            waiting.push(Object.assign({ key: String(c.key).slice(8) }, c.value));
+            c['continue']();
+          };
           tx.objectStore('chunks').openCursor().onsuccess = function (e) {
             var c = e.target.result;
             if (!c) return;
@@ -281,8 +339,11 @@
             c['continue']();
           };
           tx.oncomplete = function () {
-            var rids = Object.keys(found).filter(function (r) { return !(VB.rec && VB.rec.rid === r); });
-            Promise.all(rids.map(function (r) { return VB.vault.meta.get('rec:' + r).then(function (info) { return { rid: r, info: info || {}, size: found[r] }; }); })).then(res);
+            var rids = Object.keys(found).filter(function (r) { return !used[r] && owned.indexOf(r) < 0 && !(VB.rec && VB.rec.rid === r); });
+            var saved = waiting.filter(function (p) { return sizes[p.key] && owned.indexOf(p.info.rid || p.key) < 0; }).map(function (p) {
+              return { rid: 'saved:' + p.key, saved: true, key: p.key, size: sizes[p.key], info: Object.assign({}, p.info, { videoId: p.videoId, t: p.info.duration, started: p.at }) };
+            });
+            Promise.all(rids.map(function (r) { return VB.vault.meta.get('rec:' + r).then(function (info) { return { rid: r, info: info || {}, size: found[r] }; }); })).then(function (list) { res(saved.concat(list)); });
           };
           tx.onerror = function () { res([]); };
         });

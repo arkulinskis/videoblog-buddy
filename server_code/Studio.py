@@ -421,6 +421,8 @@ def take_add(video_id, meta):
     key = Clean.ident(meta.get("key"))
     if not key or key.startswith("sample-"):
         return C.fail("This take has no file key.")
+    for old in app_tables.takes.search(video=v, owner=me, key=key):  # sent twice (the first answer got lost): the same take
+        return C.ok(take=take_dict(old), video=card(v))
     dur = Clean.num(meta.get("duration"), 0, Clean.MAX_SECONDS, 0, 2)
     if dur < 0.3:
         return C.fail("That take is too short to keep.")

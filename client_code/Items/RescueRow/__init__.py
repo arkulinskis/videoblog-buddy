@@ -19,7 +19,8 @@ class RescueRow(RescueRowTemplate):
         if info.get("started"):
             parts.append("started " + str(window.Date(info["started"]).toLocaleString([], vb.js_value(
                 {"day": "numeric", "month": "short", "hour": "2-digit", "minute": "2-digit"}))))
-        self.detail.text = ", ".join(parts) + ". The tab probably closed while recording."
+        self.detail.text = ", ".join(parts) + (". It was recorded, but not added to a video yet." if o.get("saved")
+                                               else ". The tab probably closed while recording.")
 
     @handle("rescue_button", "click")
     def rescue_button_click(self, **event_args):

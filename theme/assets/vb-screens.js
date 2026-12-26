@@ -44,6 +44,7 @@
           '<div class="rc-ph" data-ph>' + phText() + '</div><video class="rc-bubble" data-bubble muted playsinline hidden></video>' +
           '<canvas class="rc-lookcv" data-lookcv hidden></canvas><div class="rc-grid" data-gridov hidden><i></i><span class="head">Top of your head</span><span class="eyes">Eyes on this line</span></div>' +
           '<div class="rc-live" data-live hidden><i></i><span data-livet>0:00</span></div><div class="rc-count" data-count hidden></div></div>' +
+          '<div class="rc-alert" data-alert role="alert" hidden></div>' +
           '<div class="rc-bar" data-bar></div>' +
           '<div data-prompt-wrap></div>' +
           '<div data-review></div>' +
@@ -80,12 +81,13 @@
         '<div class="rc-row2"><div><h3>Quality</h3><div class="ui-seg">' + [['720', '720p'], ['1080', '1080p']].map(function (o) {
             return '<button data-q="' + o[0] + '" class="' + (S.quality === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</div></div>' +
           '<div><h3>Countdown</h3><div class="ui-seg">' + [[0, 'Off'], [3, '3 s'], [5, '5 s']].map(function (o) {
-            return '<button data-cd="' + o[0] + '" class="' + (S.countdown === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</div></div></div>' +
+            return '<button data-cd="' + o[0] + '" class="' + (S.countdown === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</div></div></div><p class="small muted" data-room style="margin:0"></p>' +
         '<div class="ui-stack"><label class="ui-check"><input type="checkbox" data-prompton' + (S.prompter ? ' checked' : '') + '><span>Show the teleprompter' + (video && video.script ? '' : ' <span class="muted small">(this video has no script yet)</span>') + '</span></label>' +
         (VB.pip.supported() ? '<label class="ui-check"><input type="checkbox" data-pipon' + (S.pip ? ' checked' : '') + '><span>Floating controls (always on top, follows you to other tabs)</span></label>' : '') + '</div>' +
         '<div class="rc-ext" data-extline>' + extLine() + '</div>' +
         '<div><h3>Add a file instead</h3><label class="ui-btn sm" style="cursor:pointer">' + UI.icon('upload') + 'Import a video file<input type="file" accept="video/*" data-import hidden></label>' +
         '<p class="ui-hint">A phone clip or an older recording becomes a take of this video.</p></div>';
+      roomLine();
     }
     /* ---- studio check: light meter, framing guide, look preview (the recording itself stays plain) */
     function studioHtml() {
@@ -220,10 +222,40 @@
     function recorder() {
       if (!R) {
         R = VB.Recorder({ mode: S.mode, camId: S.camId, micId: S.micId === 'default' || S.micId == null ? undefined : S.micId, quality: S.quality, systemAudio: S.systemAudio,
-          onEnded: function () { if (state === 'recording' || state === 'paused') { UI.toast('Screen sharing stopped: saving the take.'); stop(); } else { if (R && R.display) { R.display = null; } attach(); drawBar(); } } });
+          onWarn: onWarn,
+          onEnded: function (why) { if (state === 'recording' || state === 'paused') { UI.toast(why === 'camera' ? 'The camera was unplugged: saving the take up to there.' : why === 'error' ? 'The browser stopped recording: saving the take up to there.' : 'Screen sharing stopped: saving the take.'); stop(); } else { if (R && R.display) { R.display = null; } attach(); drawBar(); } } });
         VB.rec = R;
       }
       return R;
+    }
+    /* What could spoil the take is said at once, here and in the floating window (you are usually in another tab). */
+    var alertKind = '';
+    function say(kind, level, text, btn) {
+      alertKind = kind;
+      var el = q('[data-alert]'); if (!el) return;
+      el.hidden = !text; el.className = 'rc-alert ' + level;
+      el.innerHTML = text ? UI.icon(level === 'good' ? 'check' : 'info') + '<span>' + esc(text) + '</span>' + (btn || '') : '';
+      if (state === 'recording' || state === 'paused') VB.pip.update({ message: text });
+      if (level === 'good') setTimeout(function () { if (alertKind === kind) say('', '', ''); }, 6000);
+    }
+    function onWarn(kind, d) {
+      var rec = state === 'recording' || state === 'paused', at = R ? VB.fmtTime(R.t()) : '';
+      if (kind === 'mic-lost') say('mic', 'bad', rec ? 'Your microphone is gone since ' + at + '. The picture keeps recording. Plug it back in, or say that part again.' : 'Your microphone was unplugged. Pick another one.');
+      if (kind === 'mic-back') { say('mic', 'good', 'Sound is back' + (d.label ? ' (' + d.label + ')' : '') + '. Say the last part again if you were talking.'); refreshDevices(); }
+      if (kind === 'mic-muted') say('mute', 'bad', 'The computer muted your microphone. Unmute it to record your voice.');
+      if (kind === 'mic-unmuted' && alertKind === 'mute') say('mute', 'good', 'Your microphone is on again.');
+      if (kind === 'cam-lost') say('cam', 'warn', 'The camera stopped at ' + at + '. Your screen and voice keep recording; the bubble disappears from there.');
+      if (kind === 'storage') say('disk', 'bad', 'The browser has no room left. From ' + at + ' this take is only in memory: press Stop soon and it goes to your Downloads.');
+      if (kind === 'storage-ok') say('disk', 'good', 'There is room again. The whole take is saved on this computer.');
+      if (kind === 'low' && alertKind !== 'disk') say('low', 'warn', 'Room for about ' + Math.max(1, Math.round(d.minutes)) + ' more min in this browser.');
+    }
+    function roomLine() {
+      VB.vault.room(S.mode, S.quality).then(function (r) {
+        var el = q('[data-room]'); if (!el || !r) return;
+        var m = Math.floor(r.minutes);
+        el.textContent = m < 1 ? 'No room left in this browser: delete old recordings first (Studio, Manage files).' : 'Room for about ' + (m >= 120 ? Math.floor(m / 60) + ' hours' : m + ' min') + ' at this quality.';
+        el.className = 'small ' + (m < 10 ? 'rc-warn' : 'muted');
+      });
     }
     function resetRecorder() { if (R) { R.release(); R = null; VB.rec = null; } }
     function meterLoop() {
@@ -287,7 +319,8 @@
         if (prompter && S.prompter) prompter.start();
         VB.pip.update({ prompt: true });
         q('[data-live]').hidden = false;
-        window.onbeforeunload = function () { return 'You are recording. Leave anyway?'; };
+        window.onbeforeunload = function () { if (R) R.flush(); return 'You are recording. Leave anyway?'; };
+        say('', '', ''); VB.vault.persist();
         tick(); drawBar();
       })['catch'](function (e) { if (e && e.message !== 'cancelled') console.warn(e); state = 'idle'; drawBar(); VB.pip.close(); });
     }
@@ -323,7 +356,7 @@
       else if (a === 'restart') {
         UI.confirm({ title: 'Throw this take away and start again?', ok: 'Restart', danger: true }).then(function (yes) {
           if (!yes || !R) return;
-          stop(true).then(function (info) { if (info) VB.vault.dropTake(info.key); record(); });
+          stop(true).then(function (info) { if (info) { VB.vault.dropTake(info.key); R.settled(info.key); } record(); });
         });
       }
     }
@@ -342,10 +375,22 @@
         if (silent) { state = 'idle'; drawBar(); return info; }
         showReview(info); return info;
       }, function (e) {
-        state = 'idle'; drawBar(); UI.toast(e.message, 'error');
-        if (e.info && e.info.mainBlob) VB.download(e.info.mainBlob, 'recording.' + (/mp4/.test(e.info.main.type) ? 'mp4' : 'webm'));
-        return null;
+        state = 'idle'; drawBar();
+        if (!e.info || !e.info.mainBlob) { UI.toast(e.message, 'error'); return null; }
+        e.info.thumb = thumb; showLost(e.info); return null;
       });
+    }
+    /* No room to keep it: the files are already in Downloads; free some space and try again without recording it twice. */
+    function showLost(info) {
+      state = 'review'; review = info; drawBar(); drawPrompt();
+      VB.saveAway(info, video ? video.title : 'take');
+      window.onbeforeunload = function () { return 'This take is not saved in the app yet.'; };
+      q('[data-review]').innerHTML = '<div class="rc-review lost"><h3>This take is in your Downloads folder</h3><p>The browser has no room left to keep it here. ' + VB.fmtBytes(info.bytes) + ' in ' + (info.camBlob ? 'two files, screen and camera' : 'one file') +
+        '. Delete old recordings (Studio, Manage files) in another tab, then try again. Nothing has to be recorded twice.</p><div class="ui-row"><button class="ui-btn primary" data-rv="again">' + UI.icon('refresh') + 'Try saving it here again</button>' +
+        '<button class="ui-btn" data-rv="dl">' + UI.icon('download') + 'Download once more</button><button class="ui-btn ghost danger" data-rv="discard">I have the files, close this</button></div></div>';
+    }
+    function gapsText(info) {
+      return (info.gaps || []).map(function (g) { return 'no microphone ' + VB.fmtTime(g[0]) + ' to ' + VB.fmtTime(g[1]); }).concat(info.cam_lost != null ? ['camera stopped at ' + VB.fmtTime(info.cam_lost)] : []).join(' · ');
     }
     function showReview(info) {
       state = 'review'; review = info; drawBar(); drawPrompt();
@@ -354,6 +399,7 @@
         '<canvas data-rv style="margin-top:12px"></canvas><div class="ui-row" style="margin-top:8px"><button class="ui-btn sm" data-rvplay>' + UI.icon('play') + 'Play</button><span class="small muted" data-rvt>0:00</span></div>' +
         '<div class="facts"><span>' + VB.fmtTime(info.duration) + '</span><span>' + VB.fmtBytes(info.bytes) + '</span><span>' + UI.plural(info.markers.length, 'marker') + '</span>' +
           (info.main.surface === 'browser' ? '<span>' + UI.plural(info.clicks.length, 'click') + ' recorded</span>' : (S.mode !== 'cam' ? '<span>Clicks are recorded when you share a tab with the extension on</span>' : '')) + '</div>' +
+        (gapsText(info) ? '<p class="rc-warn">' + UI.icon('info') + ' ' + esc(gapsText(info)) + '</p>' : '') +
         '<label class="ui-field"><span>Name this take</span><input type="text" data-rvlabel maxlength="60" value="Take ' + n + '"></label>' +
         '<div class="ui-row" style="margin-top:12px"><button class="ui-btn primary" data-rv="keep">' + UI.icon('check') + 'Keep take</button>' +
         '<button class="ui-btn" data-rv="retake">' + UI.icon('refresh') + 'Retake</button><button class="ui-btn ghost danger" data-rv="discard">' + UI.icon('trash') + 'Discard</button>' +
@@ -373,7 +419,7 @@
     function endReview() {
       if (reviewPlayer) { reviewPlayer.destroy(); reviewPlayer = null; }
       VB.forgetSource('review');
-      review = null; state = 'idle';
+      review = null; state = 'idle'; window.onbeforeunload = null;
       var box = q('[data-review]'); if (box) box.innerHTML = '';
       drawBar(); drawPrompt();
     }
@@ -382,7 +428,7 @@
       var title = (q('[data-newtitle]') && q('[data-newtitle]').value.trim()) || defaultTitle();
       return UI.api('video_create', { title: title, status: 'recorded' }).then(function (r) {
         video = r.video; data.videos.unshift(r.video);
-        history.replaceState(null, '', '#record/' + video.id);
+        if (!dead) history.replaceState(null, '', '#record/' + video.id);
         return video;
       });
     }
@@ -390,7 +436,7 @@
       var info = review, label = (q('[data-rvlabel]').value || '').trim();
       var meta = Object.assign({}, info, { label: label }); delete meta.mainBlob; delete meta.camBlob;
       return UI.busy(btn, ensureVideo().then(function (v) { return UI.api('take_add', v.id, meta); })).then(function (r) {
-        takes.push(r.take); video.status = r.video.status;
+        takes.push(r.take); video.status = r.video.status; if (R) R.settled(info.key); else VB.vault.settle(info.key);
         endReview(); draw();
         UI.toast('Take kept. Record another, or open the editor.', 'ok');
         if (takes.length === 1 && !UI.store.get('first-take-cheer')) { UI.store.set('first-take-cheer', 1); VB.confetti(80); }
@@ -408,7 +454,7 @@
           var meta = { key: key, label: file.name.replace(/\.[^.]+$/, '').slice(0, 60), mode: portrait ? 'cam' : 'screen', duration: +dur.toFixed(2), source: 'upload',
             main: { w: v.videoWidth, h: v.videoHeight, type: file.type, surface: 'file', audio: true }, cam: null, cam_offset: 0, markers: [], clicks: [], bytes: file.size,
             device: VB.vault.id(), thumb: VB.smallJpeg(c, 320) };
-          return VB.vault.put('take:' + key + ':main', file, { name: file.name }).then(ensureVideo).then(function (vv) { return UI.api('take_add', vv.id, meta); });
+          return VB.vault.put('take:' + key + ':main', file, { name: file.name }).then(function () { return VB.vault.pend(meta, video && video.id); }).then(ensureVideo).then(function (vv) { return UI.api('take_add', vv.id, meta); }).then(function (r) { VB.vault.settle(key); return r; });
         });
       }).then(function (r) { takes.push(r.take); draw(); UI.toast('Imported as a take', 'ok'); }, function (e) { UI.toast(e.message || 'That file couldn\'t be read.', 'error'); })
         .then(function () { URL.revokeObjectURL(url); });
@@ -452,12 +498,13 @@
       if ((b = t.closest('[data-rv]'))) {
         var k = b.getAttribute('data-rv');
         if (k === 'keep') keep(b);
-        else if (k === 'dl') { var info = review; VB.download(info.mainBlob, VB.slug(video ? video.title : 'take') + '-screen.webm'); if (info.camBlob) VB.download(info.camBlob, VB.slug(video ? video.title : 'take') + '-camera.webm'); }
+        else if (k === 'dl') VB.saveAway(review, video ? video.title : 'take');
+        else if (k === 'again') { var lost = review; UI.busy(b, R.saveFiles(lost)).then(function () { window.onbeforeunload = null; showReview(lost); UI.toast('Saved on this computer', 'ok'); }, function () { UI.toast('Still no room. Delete old recordings first.', 'error'); }); }
         else if (k === 'discard' || k === 'retake') {
           var key = review.key;
           (k === 'discard' ? UI.confirm({ title: 'Discard this take?', text: 'The recording is deleted from this computer.', ok: 'Discard', danger: true }) : Promise.resolve(true)).then(function (yes) {
             if (!yes) return;
-            VB.vault.dropTake(key); endReview();
+            VB.vault.dropTake(key); if (R) R.settled(key); endReview();
             if (k === 'retake') record();
           });
         }
@@ -510,12 +557,18 @@
           rr.stop().then(function (info) {
             var meta = Object.assign({}, info, { label: 'Take (auto-saved)' }); delete meta.mainBlob; delete meta.camBlob;
             return (v ? Promise.resolve(v) : UI.api('video_create', { title: defaultTitle(), status: 'recorded' }).then(function (r) { return r.video; }))
-              .then(function (vv) { return UI.api('take_add', vv.id, meta); });
-          }).then(function () { UI.toast('Take saved', 'ok'); rr.release(); }, function () { rr.release(); });
+              .then(function (vv) { return UI.api('take_add', vv.id, meta); }).then(function () { return rr.settled(info.key); });
+          }).then(function () { UI.toast('Take saved', 'ok'); rr.release(); }, function (e) {
+            if (e && e.info && e.info.mainBlob) { VB.saveAway(e.info, v ? v.title : 'take'); UI.toast('No room to keep the take here: it is in your Downloads folder.', 'error'); }
+            else UI.toast('The take is safe on this computer, but could not be added to your video. Open the Studio to add it.', 'error');
+            rr.release();
+          });
         } else {
-          if (state === 'review' && review) {  // left without choosing: keep it rather than lose it
+          var rs = R;
+          if (state === 'review' && review && review.kept) {  // left without choosing: keep it rather than lose it
             var info2 = review, meta2 = Object.assign({}, info2, { label: 'Take (unreviewed)' }); delete meta2.mainBlob; delete meta2.camBlob;
-            ensureVideo().then(function (vv) { return UI.api('take_add', vv.id, meta2); }).then(function () { UI.toast('The take you didn\'t review was kept', 'ok'); });
+            ensureVideo().then(function (vv) { return UI.api('take_add', vv.id, meta2); }).then(function () { rs.settled(info2.key); UI.toast('The take you didn\'t review was kept', 'ok'); }, function () { rs.release(); UI.toast('The take is safe on this computer. Open the Studio to add it to a video.', 'error'); });
+            rs.release(true); R = null; VB.rec = null;
           }
           VB.forgetSource('review');
           resetRecorder(); VB.pip.close();

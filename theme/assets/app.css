@@ -670,6 +670,10 @@ html.ui-modal-open { overflow: hidden; }
 .rc-bar .grow { flex: 1; min-width: 120px; }
 .rc-big { min-height: 54px; padding: 12px 26px; font-size: 1.08rem; font-weight: 700; }
 .rc-big .rec-dot { width: 14px; height: 14px; }
+.rc-alert { display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; padding: 12px 14px; border-radius: var(--radius-sm); font-weight: 600; background: var(--c-bad-soft); color: var(--c-bad); }
+.rc-alert[hidden] { display: none; }
+.rc-alert.warn { background: var(--c-warn-soft); color: var(--c-warn); } .rc-alert.good { background: var(--c-good-soft); color: var(--c-good); }
+.rc-alert .ui-ic { flex: none; margin-top: 2px; }
 .rc-timer { font: 700 1.6rem/1 var(--font-body); font-variant-numeric: tabular-nums; min-width: 84px; }
 .rc-mic { display: flex; align-items: center; gap: 8px; font-size: .82rem; color: var(--c-muted); }
 .rc-mic .vb-meter { width: 120px; }

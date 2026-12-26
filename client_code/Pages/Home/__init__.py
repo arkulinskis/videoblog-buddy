@@ -245,10 +245,14 @@ class Home(HomeTemplate):
         meta = dict(info)
         meta.pop("videoId", None)
         if state.call("take_add", vid, meta):
+            vb.VB.vault.settle(info["key"])
             state.toast("Recording rescued", "ok")
             router.go("video", vid)
 
     def _drop_rescue(self, rid, **event_args):
-        if confirm("", title="Delete the unfinished recording?", buttons=[("Cancel", False), ("Delete", True)], role="app-dialog"):
-            vb.VB.vault.dropChunks(rid)
+        if confirm("The files are deleted from this computer.", title="Delete this recording?", buttons=[("Cancel", False), ("Delete", True)], role="app-dialog"):
+            if str(rid).startswith("saved:"):
+                vb.VB.vault.dropTake(str(rid)[6:])
+            else:
+                vb.VB.vault.dropChunks(rid)
             self.rescues()

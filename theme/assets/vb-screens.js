@@ -487,6 +487,11 @@
           onState: function (p) { var b = q('[data-rvplay]'); if (b) b.innerHTML = UI.icon(p ? 'pause' : 'play') + (p ? 'Pause' : 'Play'); } });
         reviewPlayer.setPlan(VB.plan(e, [t], srcs));
         reviewPlayer.seek(Math.min(1, info.duration / 2));
+      }, function (e) {   // the browser wrote a file it can't open again: say so before it is kept
+        if (dead || state !== 'review') return;
+        console.warn('unreadable take: ' + (e && e.message)); var k = q('[data-rv="keep"]'), b = q('[data-review] .ui-badge'), c = q('canvas[data-rv]');
+        if (k) k.disabled = true; if (b) { b.className = 'ui-badge warn'; b.textContent = 'Not usable'; }
+        if (c) c.outerHTML = '<p class="ui-error" style="margin-top:12px">This recording came out broken: the browser can\'t play it. That happens when the computer is very busy. Close other heavy programs and press Retake.</p>';
       });
     }
     function endReview() {
@@ -741,6 +746,7 @@
           (t[0] === 'takes' ? ' <span class="count">' + D.takes.length + '</span>' : '') + '</a>'; }).join('') + '</nav><div data-body></div></div>';
       setupPlayer();
       ({ takes: drawTakes, script: drawScript, publish: drawPublish, thumbnail: drawThumb, after: function () { VB.afterPane(PP); } })[tab]();
+      var on = q('.ui-tabs .on'); if (on) on.parentNode.scrollLeft = on.offsetLeft - on.parentNode.offsetLeft - 60;   // a phone shows three of the five
     }
     function setupPlayer() {
       if (player) player.destroy();
@@ -785,7 +791,7 @@
     /* ---------------- script */
     function drawScript() {
       var b = q('[data-body]'), v = D.video;
-      b.innerHTML = '<div class="vd-sbar"><button class="ui-btn sm" data-tpls>' + UI.icon('sparkle') + 'Templates</button>' +
+      b.innerHTML = '<div class="vd-sbar"><a class="ui-btn sm" href="#record/' + esc(id) + '/recipe">' + UI.icon('list') + 'App demo recipe</a><button class="ui-btn sm" data-tpls>' + UI.icon('sparkle') + 'Templates</button>' +
         '<button class="ui-btn sm" data-hooks>🪝 Hook lab</button><button class="ui-btn sm" data-notes>' + UI.icon('list') + 'From release notes</button>' +
         '<button class="ui-btn sm" data-ai>' + UI.icon('wand') + 'Ask an AI</button><button class="ui-btn sm" data-vers>' + UI.icon('undo') + 'Versions' + ((v.script_versions || []).length ? ' (' + v.script_versions.length + ')' : '') + '</button>' +
         '<a class="ui-btn sm" href="#prompter/' + esc(id) + '">' + UI.icon('scroll') + 'Teleprompter</a><a class="ui-btn sm primary" href="#record/' + esc(id) + '"><i class="rec-dot"></i>Record with it</a>' +

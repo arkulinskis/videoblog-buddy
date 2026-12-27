@@ -28,7 +28,12 @@
     };
     const made = await call('sample_create');
     const id = made.video_id || (made.video && made.video.id) || (await call('planner_get')).videos[0].id;
-    window.SEED = { home: '#home', edit: '#edit/' + id, video: '#video/' + id };
+    const made2 = await call('video_create', { title: 'Demo of my app', kind: 'youtube' });
+    const rid = made2.video.id;
+    await call('video_update', rid, { recipe: window.VB.RECIPE ? { parts: window.VB.RECIPE.map((p) => ({ k: p.k, title: p.title, say: p.say || 'Say what happens here.', show: p.show || '', secs: p.secs || 15 })) } : {}, check_on: '2026-01-05' });
+    const page = await call('demo_page_save', id, { title: 'Plan your week in one minute', lines: ['Put every task on one page.', 'Move a day with one drag.', 'Free for one person.'], button: 'Try it free', url: 'https://yourapp.example.com/start', youtube: 'https://youtu.be/dQw4w9WgXcQ' }, true);
+    window.SEED = { home: '#home', edit: '#edit/' + id, video: '#video/' + id, publish: '#video/' + id + '/publish', after: '#video/' + id + '/after',
+      record: '#record/' + rid, recipe: '#record/' + rid + '/recipe', prompter: '#prompter/' + rid, demo: '#demo/' + page.page.slug };
     return window.SEED;
   } catch (e) {
     return { error: String(e && e.message || e) };

@@ -55,6 +55,11 @@ around them with an offset instead of whole files.
   landing's demos, on ND.stage). VB.render takes `opt.only` to draw one layer. New edit keys must be allowed in Clean.py.
 - **Payment:** bridge kinds `pay` and `offer` (vb.py) -> UI.pay() / UI.paid(feature). 3D shots are also checked in Studio.py `_shots`
   (a video keeps what it has); both versions, 4K and long Find the action happen in the browser only, so the page checks them.
+- **New Dawn round 2, 2026-12-26:** vb-hide.js (covers: `edit.hides`, VB.follow, VB.readScreen with Tesseract `ocr-*`), vb-say.js (one line
+  again: `scene.fixes`, sound in the vault under `fix:<take>:<id>`), vb-tidy.js (clean-up plan, chapters), vb-recipe.js (recipe, part
+  recording, prompter that listens), vb-panes.js (the editor panes for these), vb-keep.js (chapters card, Page & updates tab, Reelstuber),
+  server_code/DemoPages.py + Pages/Demo (`demo_pages` table). New `videos` columns: recipe, screens, check_on. Every new picture taken from
+  a take must pass the edit to VB.grabFrame, or private data shows in it.
 <!-- /NOTES -->
 
 ## Pages (`client_code/router.py`)

@@ -126,12 +126,13 @@
     function key(e) { if (e.key === 'Escape') close(); }
     function close() {
       if (!wrap.parentNode) return;
-      wrap.remove(); document.removeEventListener('keydown', key);
+      wrap.remove(); document.removeEventListener('keydown', key); window.removeEventListener('hashchange', close);
       if (!document.querySelector('.ui-modal-wrap')) document.documentElement.classList.remove('ui-modal-open');
       if (opts.onclose) opts.onclose();
       if (prev && prev.focus) prev.focus();
     }
     document.addEventListener('keydown', key);
+    if (!/vb-badge-pop/.test(html)) window.addEventListener('hashchange', close);   // it belongs to the page it was opened on
     wrap.addEventListener('mousedown', function (e) { if (e.target === wrap) close(); });
     wrap.addEventListener('click', function (e) { if (e.target.closest('[data-close]')) close(); });
     var first = wrap.querySelector('input, textarea, select') || wrap.querySelector('.ui-modal');

@@ -52,7 +52,8 @@
     function theTake() {
       var s = P.scene(), t = s && s.type === 'take' && P.take(s.take);
       if (!t) { UI.toast('Select a take in the strip first.'); return null; }
-      if (!P.srcs[t.id] || P.srcs[t.id].missing) { UI.toast('This take is on another computer: re-link its file first.', 'error'); return null; }
+      if (!P.srcs[t.id]) { UI.toast('This take can\'t be opened yet. Wait a moment, or record it again if its picture stays empty.', 'error'); return null; }
+      if (P.srcs[t.id].missing) { UI.toast('This take is on another computer: re-link its file first.', 'error'); return null; }
       return t;
     }
     /* ---------------- hide private data */
@@ -90,7 +91,7 @@
       function hide(b, r) { return { id: b.id, take: t.id, label: (b.label || 'Private').slice(0, 60), kind: b.kind || 'area', x: +b.x.toFixed(4), y: +b.y.toFixed(4), w: +Math.min(b.w, 1 - b.x).toFixed(4), h: +Math.min(b.h, 1 - b.y).toFixed(4), t: b.t, s: 0, e: +dur.toFixed(2), path: r ? r.path : null, lost: r ? r.lost : [] }; }
       var got = moving.length ? await work(t, 'Following ' + UI.plural(moving.length, 'thing') + ' through the recording', function (signal) { return VB.follow(src, moving, { from: 0, to: t.duration, signal: signal, onProgress: function (f) { progress(f); } }); }) : [];
       if (!got || P.dead()) return;                                            // stopped, or it failed and said so
-      var stuck = 0, fresh = items.map(function (b) { var r = got.filter(function (x) { return x.id === b.id; })[0]; if (b.follow !== false && (!r || !r.path)) stuck++; return hide(b, r && r.path ? r : null); });
+      var stuck = 0, fresh = items.map(function (b) { var r = got.filter(function (x) { return x.id === b.id; })[0]; if (b.follow !== false && (!r || !r.path)) stuck++; if (r && r.box) b = Object.assign({}, b, { x: r.box[0], y: r.box[1], w: r.box[2], h: r.box[3] }); return hide(b, r && r.path ? r : null); });
       P.change(function () { var e = P.E(); e.hides = e.hides.concat(fresh); });
       var look = fresh.reduce(function (n, h) { return n + h.lost.length; }, 0);
       UI.toast(stuck ? 'Covered in its place for the whole recording: there is too little to recognise it by when it moves. Play the video to check.' : look ? 'Covered. ' + UI.plural(look, 'place') + ' to check: there the whole area is covered.' : 'Covered in the whole recording. Play the video once to check.', look || stuck ? '' : 'ok');

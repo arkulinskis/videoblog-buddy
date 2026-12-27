@@ -123,6 +123,16 @@
     got.forEach(function (g) { if (out.length < 8 && !out.some(function (o) { return Math.abs(o[1] + 0 - (g[1] - b.dx)) < 6 && Math.abs(o[2] - (g[2] - b.dy)) < 6; })) out.push([g[0], g[1] - b.dx, g[2] - b.dy]); });
     return out;
   }
+  /* A box drawn a little too tight cuts a letter off: it grows to the end of the word or the line it touches. When no gap comes soon
+     (a photo, a filled area) it stays as it was drawn. */
+  function whole(F, x, y, w, h) {
+    var W = F.W, H = F.H, p = F.p, gap = Math.max(3, Math.round(h * 0.2)), x1 = x + w, y1 = y + h;
+    function ink(px, py, dx, dy, n) { var a = 255, b = 0; for (var i = 0; i < n; i++) { var v = p[(py + dy * i) * W + px + dx * i]; if (v < a) a = v; if (v > b) b = v; } return b - a > 24; }
+    function grow(from, step, cap, end, test) { for (var at = from, empty = 0, n = 0; n <= cap && at !== end; n++, at += step) { empty = test(at) ? 0 : empty + 1; if (empty >= gap) return at - step * gap + step; } return at === end ? end : from; }
+    var top = grow(y - 1, -1, Math.round(h * 0.5), 0, function (r) { return ink(x, r, 1, 0, w); }) + 1, low = grow(y1, 1, Math.round(h * 0.5), H, function (r) { return ink(x, r, 1, 0, w); });
+    var left = grow(x - 1, -1, h * 12, 0, function (c) { return ink(c, y, 0, 1, h); }) + 1, right = grow(x1, 1, h * 12, W, function (c) { return ink(c, y, 0, 1, h); });
+    return [Math.min(x, left), Math.min(y, top), Math.max(x1, right) - Math.min(x, left), Math.max(y1, low) - Math.min(y, top)];
+  }
   function union(a, b) { var x = Math.min(a[0], b[0]), y = Math.min(a[1], b[1]); return [x, y, Math.max(a[0] + a[2], b[0] + b[2]) - x, Math.max(a[1] + a[3], b[1] + b[3]) - y]; }
 
   /* items: [{id, x, y, w, h, t}] (0..1, seen at take time t). opts: {from, to, onProgress(0..1), signal} */
@@ -157,6 +167,8 @@
         var F0 = need(await look(clamp(it0.t, 0, Math.max(0, dur - 0.05)))), it = { id: it0.id, src: it0 };
         it.px = clamp(Math.round(it0.x * W), 0, W - 8); it.py = clamp(Math.round(it0.y * H), 0, H - 6);
         it.pw = clamp(Math.round(it0.w * W), 6, W - it.px - 2); it.ph = clamp(Math.round(it0.h * H), 5, H - it.py - 2);
+        var all = whole(F0, it.px, it.py, it.pw, it.ph); it.px = all[0]; it.py = all[1]; it.pw = Math.min(all[2], W - it.px - 2); it.ph = Math.min(all[3], H - it.py - 2);
+        it.box = [it.px / W, it.py / H, it.pw / W, it.ph / H];
         it.b = bits(it, F0); it.weak = it.b[0].full.flat < 5;                  // an even area: nothing to recognise it by
         it.pad = [Math.max(3, it.ph * 0.12), Math.max(3, it.ph * 0.16)];
         it.out = []; it.lost = []; it.state = 'before'; it.at = []; it.moved = -9; it.v = [0, 0]; it.seen = 0; it.ctx = null;
@@ -265,8 +277,8 @@
       return best ? [0, best[1]] : null;
     }
     function finish(it) {
-      if (it.weak || !it.seen) return { id: it.id, path: null, lost: [], weak: true, seen: 0 };
-      return { id: it.id, path: VB.tidyPath(it.out.map(function (r) { return [r[0], r[1], r[2] / W, r[3] / H, r[4] / W, r[5] / H, r[6]]; }), dur - end < 0.2 ? dur + 2 : 0),
+      if (it.weak || !it.seen) return { id: it.id, box: it.box, path: null, lost: [], weak: true, seen: 0 };
+      return { id: it.id, box: it.box, path: VB.tidyPath(it.out.map(function (r) { return [r[0], r[1], r[2] / W, r[3] / H, r[4] / W, r[5] / H, r[6]]; }), dur - end < 0.2 ? dur + 2 : 0),
         lost: it.lost.filter(function (l) { return l[1] - l[0] > 0.02; }).map(function (l) { return [+Math.max(0, l[0] - 0.01).toFixed(2), +(l[1] + 0.01).toFixed(2), 0]; }), weak: false, seen: it.seen };
     }
   };

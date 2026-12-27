@@ -20,7 +20,7 @@ class NewVideo(NewVideoTemplate):
         self.product_box.selected_value = o.get("product_id") or ""
         self.kind_box.items = [("%s %s (%s)" % (k["emoji"], k["label"], k["aspect"]), k["key"]) for k in vb.kinds()]
         self.kind_box.selected_value = o.get("kind") or "youtube"
-        self.tpl_box.items = [("A blank page", ""), ("App demo recipe: problem, three steps, result", "recipe")] + [(t["emoji"] + " " + t["name"], t["key"]) for t in self.tpls]
+        self.tpl_box.items = [("A blank page", ""), ("App demo recipe (5 parts)", "recipe")] + [(t["emoji"] + " " + t["name"], t["key"]) for t in self.tpls]
         self.tpl_box.selected_value = o.get("tpl") or ""
         state.set_control_attr(self.due_box, "type", "date")
         self.due_box.text = o.get("due") or ""

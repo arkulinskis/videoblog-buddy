@@ -917,13 +917,13 @@ native_deps:
     <script src="_/theme/vb-write.js?v=9f0c5baaf1"></script>
     <script src="_/theme/vb-sound.js?v=c90393f082"></script>
     <script src="_/theme/vb-studio.js?v=d8d7537079"></script>
-    <script src="_/theme/vb-hide.js?v=1917b3a758"></script>
+    <script src="_/theme/vb-hide.js?v=2680ba29dc"></script>
     <script src="_/theme/vb-say.js?v=5342f1d669"></script>
     <script src="_/theme/vb-tidy.js?v=001ffb73f6"></script>
     <script src="_/theme/vb-recipe.js?v=1b60eb02c0"></script>
     <script src="_/theme/vb-keep.js?v=414691cbc5"></script>
-    <script src="_/theme/vb-screens.js?v=21199b4aca"></script>
-    <script src="_/theme/vb-panes.js?v=ba6bcbdbf7"></script>
+    <script src="_/theme/vb-screens.js?v=0be51ec5ae"></script>
+    <script src="_/theme/vb-panes.js?v=32889c5ead"></script>
     <script defer src="_/theme/vb-nd.js?v=a850f2512e"></script>
 package_name: VideoBlog_Buddy
 runtime_options:

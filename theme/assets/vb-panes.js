@@ -101,7 +101,7 @@
     async function restill(t) {
       var D = P.D(), E = P.E(), v = D.video, d = v.thumb_design || {}, bad = 0;
       async function still(take, at, w) { var f = await VB.grabFrame(take, at, E), c = f && (f.screen || f.face); return c ? VB.smallJpeg(c, w, 0.72) : null; }
-      try { var a = await still(t, Math.min(8, t.duration / 3), 320); if (a) { Object.assign(t, (await UI.apiQuiet('take_update', t.id, { thumb: a })).take); } } catch (e) { bad++; console.error(e); }
+      try { var a = await still(t, Math.min(8, t.duration / 3), 320); if (a) { Object.assign(t, (await UI.apiQuiet('take_update', t.id, { thumb: a })).take); if (!P.dead()) P.drawStrip(); } } catch (e) { bad++; console.error(e); }
       try {
         var p = {}, dt = d.text && P.take(d.take);
         if (d.text) {
@@ -123,8 +123,8 @@
       var t = theTake(); if (!t) return;
       var m = UI.modal('<h2>Find private data</h2><p>The app reads the text in your recording, on this computer. It looks for email addresses, keys and passwords, phone numbers and card numbers.</p>' +
         '<label class="ui-field"><span>Names to look for too, with commas between them</span><input type="text" data-names maxlength="300" value="' + esc(names) + '" placeholder="Maya Chen, Acme Ltd"></label>' +
-        '<p class="small muted">It can miss small, faint or unusual text. Play the video once before you publish it. The names stay in this browser.</p><div class="ui-row end"><button class="ui-btn ghost" data-close>Cancel</button><button class="ui-btn primary" data-go>' + UI.icon('search') + 'Read the recording</button></div>');
-      m.el.querySelector('[data-go]').onclick = async function () {
+        '<p class="small muted">It can miss small, faint or unusual text. Play the video once before you publish it. The names stay in this browser.</p><div class="ui-row end"><button class="ui-btn ghost" data-close>Cancel</button><button class="ui-btn primary" data-hgo>' + UI.icon('search') + 'Read the recording</button></div>');
+      m.el.querySelector('[data-hgo]').onclick = async function () {
         names = m.el.querySelector('[data-names]').value; UI.store.set('hide.names', names); m.close();
         var r = await work(t, 'Reading the recording', function (signal) { return VB.readScreen(P.srcs[t.id], { from: 0, to: t.duration, names: names.split(/[,;\n]/).map(function (x) { return x.trim(); }).filter(Boolean), signal: signal, onProgress: progress }); });
         if (!r || P.dead()) return;
@@ -135,8 +135,8 @@
     function found(t, r) {
       var m = UI.modal('<h2>' + UI.plural(r.found.length, 'thing') + ' found</h2><p class="muted">Untick what may stay visible. Each one is followed through the whole recording.</p><div class="nd-vbfound">' + r.found.map(function (f, i) {
         return '<label class="ui-check"><input type="checkbox" data-fi="' + i + '" checked><span><b>' + esc(f.text) + '</b><small>' + esc(VB.privateName(f.kind)) + ', first seen at ' + T(f.t) + '</small></span></label>'; }).join('') +
-        '</div><p class="small muted">Read in ' + UI.plural(r.looked, 'picture') + '. It can miss small or faint text.</p><div class="ui-row end"><button class="ui-btn ghost" data-close>Cancel</button><button class="ui-btn primary" data-go>' + UI.icon('lock') + 'Cover what is ticked</button></div>', { wide: true });
-      m.el.querySelector('[data-go]').onclick = function () {
+        '</div><p class="small muted">Read in ' + UI.plural(r.looked, 'picture') + '. It can miss small or faint text.</p><div class="ui-row end"><button class="ui-btn ghost" data-close>Cancel</button><button class="ui-btn primary" data-hgo>' + UI.icon('lock') + 'Cover what is ticked</button></div>', { wide: true });
+      m.el.querySelector('[data-hgo]').onclick = function () {
         var on = r.found.filter(function (f, i) { return m.el.querySelector('[data-fi="' + i + '"]').checked; }); m.close();
         if (on.length) cover(t, on.map(function (f) { return { x: f.x, y: f.y, w: f.w, h: f.h, t: f.t, kind: f.kind, label: VB.privateName(f.kind) }; }));   // the label never holds the secret itself: it is saved on the server
       };

@@ -1366,7 +1366,7 @@
     function scene() { return E ? E.scenes[sel] : null; }   // (null while the page still loads)
     function snap() { return JSON.stringify(E); }
     var X = VB.editPanes({ view: view, q: q, id: id, D: function () { return D; }, E: function () { return E; }, plan: function () { return plan; }, player: function () { return player; }, scene: scene, sel: function () { return sel; }, take: takeById, srcs: srcs, envs: envs,
-      change: change, drawPane: drawPane, seekSrc: seekSrc, playheadSrc: playheadSrc, tab: function (k) { tab = k; }, dead: function () { return dead; } });   // hide, say again, clean up (vb-panes.js)
+      change: change, drawPane: drawPane, drawStrip: drawStrip, seekSrc: seekSrc, playheadSrc: playheadSrc, tab: function (k) { tab = k; }, dead: function () { return dead; } });   // hide, say again, clean up (vb-panes.js)
 
     /* ---------------- load */
     function load() {

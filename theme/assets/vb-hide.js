@@ -355,6 +355,9 @@
     re = /[^\s@<>()"',;:]{1,64}\s?@\s?[^\s@<>()"',;:]{1,63}(?:\s?[.,]\s?[A-Za-z]{2,12}\b)+/g; while ((m = re.exec(line))) add('email', m.index, m.index + m[0].length);
     re = /[^\s<>()"',;:@]{2,64}@[A-Za-z0-9-]{2,}/g; while ((m = re.exec(line))) add('email', m.index, m.index + m[0].length);
     re = /\b(?:sk|pk|rk|whsec|ghp|gho|ghs|github_pat|glpat|xox[abprs]|AKIA|ASIA|AIza|ya29|SG|key|token|secret)[-_.]?[A-Za-z0-9_\-./+=]{12,}/gi; while ((m = re.exec(line))) add('key', m.index, m.index + m[0].length);
+    /* the reader often sees a space where a key has an underscore, or misses it */
+    re = /(?:^|[^A-Za-z0-9])((?:sk|pk|rk|whsec|ghp|gho|ghs|github|glpat|xox[abprs])[ _.\-]{0,3}(?:pat|live|test|prod|proj|ant|api\d*)?[ _.\-]{0,3}[A-Za-z0-9]*\d[A-Za-z0-9_\-]*(?:[ _]{1,2}[A-Za-z0-9_\-]*\d[A-Za-z0-9_\-]*)*)/g;
+    while ((m = re.exec(line))) if (m[1].replace(/[^A-Za-z0-9]/g, '').length >= 14) add('key', m.index + m[0].length - m[1].length, m.index + m[0].length);
     re = /\beyJ[A-Za-z0-9_\-.]{16,}/g; while ((m = re.exec(line))) add('key', m.index, m.index + m[0].length);
     re = /[A-Za-z0-9_\-+/=]{20,}/g; while ((m = re.exec(line))) { var w = m[0]; if (/\d/.test(w) && /[A-Za-z]/.test(w) && (w.match(/\d/g).length >= 3) && !/^https?/.test(w)) add('key', m.index, m.index + w.length); }
     re = /\b(?:password|passwort|mot de passe|secret|api key|token)\s*[:=]\s*(\S{4,})/gi; while ((m = re.exec(line))) add('key', m.index + m[0].length - m[1].length, m.index + m[0].length);

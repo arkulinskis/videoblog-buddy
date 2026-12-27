@@ -65,7 +65,7 @@ class Home(HomeTemplate):
         got = len([b for b in d["badges"] if b.get("got")])
         self.badge_summary.text = "%d of %d earned" % (got, len(d["badges"])) + (
             " · 🔥 %s in a row" % state.plural(st["streak"], "week") if st.get("streak") else "")
-        counts: dict = {}
+        counts = {}
         for v in d["videos"]:
             if v.get("product"):
                 counts[v["product"]["id"]] = counts.get(v["product"]["id"], 0) + 1

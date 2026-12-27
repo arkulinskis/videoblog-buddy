@@ -1464,7 +1464,7 @@
       var px = Math.max(1.6, Math.min(8, 900 / Math.max(10, plan.outDur)));
       box.innerHTML = E.scenes.map(function (s, i) {
         var ps = plan.scenes.filter(function (x) { return x.i === i; })[0], dur = ps ? ps.dur : 0, w = Math.max(76, Math.min(320, dur * px));
-        if (s.type === 'card') return '<div class="ed-sc' + (i === sel ? ' on' : '') + '" draggable="true" data-sc="' + i + '" style="width:' + w + 'px;background:' + esc(s.style === 'subscribe' || s.style === 'bold' ? '#cc181e' : s.style === 'minimal' ? '#111' : s.style === 'classic' ? '#f4f4f4' : s.color) + ';color:' + (s.style === 'classic' ? '#222' : '#fff') + '">' +
+        if (s.type === 'card') return '<div class="ed-sc' + (i === sel ? ' on' : '') + '" draggable="true" data-sc="' + i + '" style="width:' + w + 'px;background:' + esc(s.style === 'subscribe' || s.style === 'bold' ? '#cc181e' : s.style === 'minimal' ? '#111' : s.style === 'classic' ? '#f4f4f4' : s.color) + ';color:' + (s.style === 'classic' ? '#222' : /^(subscribe|bold|minimal)$/.test(s.style) ? '#fff' : VB.inkOn(s.color)) + '">' +
           '<span style="background:none">' + esc((s.emoji ? s.emoji + ' ' : '') + (s.title || 'Title card')) + '</span><b class="d">' + VB.fmtTime(dur) + '</b></div>';
         var t = takeById(s.take), missing = srcs[s.take] && srcs[s.take].missing;
         return '<div class="ed-sc' + (i === sel ? ' on' : '') + (missing ? ' missing' : '') + '" draggable="true" data-sc="' + i + '" style="width:' + w + 'px">' + (t && VB.takeThumb(t) ? '<img src="' + esc(VB.takeThumb(t)) + '" alt="">' : '') +
@@ -1619,7 +1619,7 @@
     function chips(name, list, cur) { return '<div class="ed-chips">' + list.map(function (o) { return '<button data-set="' + name + '" data-v="' + esc(o[0]) + '" class="' + (String(cur) === String(o[0]) ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</div>'; }
     function moveBtns() {
       return '<div class="ui-row"><button class="ui-btn sm" data-move="-1"' + (sel === 0 ? ' disabled' : '') + '>◀ Earlier</button><button class="ui-btn sm" data-move="1"' + (sel >= E.scenes.length - 1 ? ' disabled' : '') + '>Later ▶</button>' +
-        '<button class="ui-btn sm" data-dup>' + UI.icon('copy') + 'Duplicate</button><button class="ui-btn sm danger" data-delsc>' + UI.icon('trash') + '</button></div>';
+        '<button class="ui-btn sm" data-dup>' + UI.icon('copy') + 'Duplicate</button><button class="ui-btn sm danger" data-delsc aria-label="Delete this scene" title="Delete this scene">' + UI.icon('trash') + '</button></div>';
     }
     function paneScene() {
       var s = scene();

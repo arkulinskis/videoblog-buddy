@@ -113,6 +113,15 @@
           : '<button class="ui-btn primary" data-dpsave="on"' + (page && page.blocked ? ' disabled' : '') + '>' + UI.icon('external') + 'Put it online</button><button class="ui-btn" data-dpsave="draft">Save as a draft</button>' + (page ? '<a class="ui-btn ghost" href="' + esc(link) + '">Look at it</a>' : '')) + '</div>' +
         '<p class="small muted">Visitors see where the button goes. YouTube is only loaded when somebody presses play. Your name and email are not on the page. The picture is the video\'s thumbnail.</p>';
     }
+    /* the page shows the video's thumbnail: a video that has none yet gets a still from the finished cut (private data covered) */
+    async function picture() {
+      if (P.video().thumb) return;
+      try {
+        var dur = P.plan().outDur, at = [0.3, 0.12, 0.5, 0.75], s = null;
+        for (var i = 0; i < at.length && !s; i++) s = await still(dur * at[i]);
+        if (s) await P.patch({ thumb: s.pic }, true);
+      } catch (e) { console.warn('demo page picture', e); }   // the page works without one
+    }
     /* ---- the screens that may be out of date */
     var today = new Date().toISOString().slice(0, 10);
     function inMonths(n) { var d = new Date(); d.setMonth(d.getMonth() + n); return d.toISOString().slice(0, 10); }
@@ -161,7 +170,8 @@
       var t = e.target, b;
       if ((b = t.closest('[data-dpsave]'))) {
         var how = b.getAttribute('data-dpsave');
-        UI.busy(b, UI.apiQuiet('demo_page_save', P.id, values(), how === 'on' ? true : how === 'off' || how === 'draft' ? false : null)).then(function (r) { if (P.dead()) return; page = r.page; drawPage(); UI.toast(how === 'on' ? 'Your page is online.' : how === 'off' ? 'Taken down. The link no longer works.' : 'Saved', 'ok'); },
+        var typed = values();
+        UI.busy(b, picture().then(function () { return UI.apiQuiet('demo_page_save', P.id, typed, how === 'on' ? true : how === 'off' || how === 'draft' ? false : null); })).then(function (r) { if (P.dead()) return; page = r.page; drawPage(); UI.toast(how === 'on' ? 'Your page is online.' : how === 'off' ? 'Taken down. The link no longer works.' : 'Saved', 'ok'); },
           function (x) { if (P.dead()) return; var keep = values(), was = page; page = Object.assign({ slug: '' }, was || {}, keep); drawPage(x.message); page = was; }); return;
       }
       if (t.closest('[data-dpcopy]')) { VB.copy(SITE() + '#demo/' + page.slug, 'The link'); return; }
@@ -193,10 +203,8 @@
     var s = VB.reelSettings(o), base = o.file.name.replace(/\.[^.]+$/, ''), lines = s.clips.map(function (c) { return T(c.start) + ' ' + c.title; }).join('\n');
     var m = UI.modal('<h2>Send to Reelstuber</h2><p class="muted">Reelstuber turns a finished video into short reels. Nothing is uploaded: you take the files over yourself.</p><ol class="nd-vbsteps">' +
       '<li><b>Save the files</b><div class="ui-row"><button class="ui-btn sm primary" data-r="all">' + UI.icon('download') + 'Save ' + (s.captions.length ? 'video, captions and settings' : 'video and settings') + '</button></div><small>' + esc(o.file.name) + (s.captions.length ? ', ' + esc(base) + '.srt' : '') + ' and ' + esc(base) + '.reelstuber.json</small></li>' +
-      '<li><b>Open Reelstuber and drop the video in</b><div class="ui-row"><a class="ui-btn sm" href="' + VB.REELSTUBER + '" target="_blank" rel="noopener">' + UI.icon('external') + 'Open Reelstuber</a></div></li>' +
-      (s.captions.length ? '<li><b>Captions</b><small>In Reelstuber, choose “Import a subtitle file” and take the .srt. The words are already right.</small></li>' : '') +
-      (s.clips.length > 1 ? '<li><b>Chapters as clips</b><div class="ui-row"><button class="ui-btn sm" data-r="copy">' + UI.icon('copy') + 'Copy the chapter lines</button></div><small>Paste them where Reelstuber asks for chapters. Each one becomes a clip to choose from.</small></li>' : '') + '</ol>' +
-      '<p class="small muted">The settings file holds the title, the clips and the captions in one piece, for when Reelstuber can read it by itself.</p>');
+      '<li><b>Open Reelstuber and drop the video in together with its settings file</b><div class="ui-row"><a class="ui-btn sm" href="' + VB.REELSTUBER + '" target="_blank" rel="noopener">' + UI.icon('external') + 'Open Reelstuber</a></div><small>The settings file fills in the title, handle, hashtags, clips and captions there.</small></li>' +
+      '</ol>' + (s.clips.length > 1 || s.captions.length ? '<p class="small muted">If it doesn\'t take the settings file, drop the video alone' + (s.captions.length ? ', import the .srt under Captions' : '') + (s.clips.length > 1 ? ' and paste the chapter lines under Chapters. <button class="ui-btn sm" data-r="copy">' + UI.icon('copy') + 'Copy the chapter lines</button>' : '.') + '</p>' : ''));
     m.el.addEventListener('click', function (e) {
       var b = e.target.closest('[data-r]'); if (!b) return;
       if (b.getAttribute('data-r') === 'copy') { VB.copy(lines, 'The chapter lines'); return; }
@@ -209,9 +217,11 @@
 
   /* ------------------------------------------------------------------ the public page */
   VB.noindex = function (on) { var m = document.querySelector('meta[data-nd-robots]'); if (m) m.remove(); if (on) { m = document.createElement('meta'); m.name = 'robots'; m.content = 'noindex, nofollow'; m.setAttribute('data-nd-robots', ''); document.head.appendChild(m); } };
-  VB.demoVideo = function (el, id, poster, title) {
+  VB.demoVideo = function (el, id, poster, title, color) {
     if (!/^[A-Za-z0-9_-]{11}$/.test(id || '')) { el.innerHTML = ''; return; }
-    el.innerHTML = '<button type="button" class="nd-vbplay" aria-label="Play the video">' + (/^data:image\//.test(poster || '') ? '<img src="' + esc(poster) + '" alt="">' : '') + '<i aria-hidden="true">' + UI.icon('play') + '</i></button>';
+    var col = /^#[0-9a-f]{6}$/i.test(color || '') ? color : '#cc181e';   // pages without a picture get the app's colour
+    el.innerHTML = '<button type="button" class="nd-vbplay" aria-label="Play the video">' + (/^data:image\//.test(poster || '') ? '<img src="' + esc(poster) + '" alt="">'
+      : '<span class="nd-vbnopic" style="background:linear-gradient(135deg,' + esc(VB.mix(col, -0.3)) + ',' + esc(VB.mix(col, -0.7)) + ')">Play the video</span>') + '<i aria-hidden="true">' + UI.icon('play') + '</i></button>';
     el.querySelector('button').onclick = function () {
       var f = document.createElement('iframe'); f.src = 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&rel=0'; f.title = title || 'Video'; f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'; f.allowFullscreen = true; f.referrerPolicy = 'strict-origin-when-cross-origin';
       el.innerHTML = ''; el.appendChild(f); f.focus();

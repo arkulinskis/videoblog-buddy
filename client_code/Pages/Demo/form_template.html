@@ -3,17 +3,17 @@
     <div class="ui-wrap nd-vbdemo">
       <div anvil:name="page_part">
         <div class="nd-vbdraft" anvil:name="draft_part"><span>Only you can see this page: it isn't online. You change that in the video's Page &amp; updates tab.</span></div>
-        <div class="nd-vbvideo" anvil:dom-node="video"></div>
-        <div class="nd-vbdemotext">
-          <div>
+        <div class="nd-vbdemogrid">
+          <div class="nd-vbvideo" anvil:dom-node="video"></div>
+          <div class="nd-vbdemotext">
             <anvil-component type="Label" name="title_label" prop:role='["nd-vbtitle"]'></anvil-component>
             <anvil-component type="Label" name="line_1" prop:role='["nd-vbline"]'></anvil-component>
             <anvil-component type="Label" name="line_2" prop:role='["nd-vbline"]'></anvil-component>
             <anvil-component type="Label" name="line_3" prop:role='["nd-vbline"]'></anvil-component>
-          </div>
-          <div class="nd-vbgo" anvil:name="go_part">
-            <a class="ui-btn primary lg" anvil:name="go_link" href="#" target="_blank" rel="noopener noreferrer nofollow ugc"><anvil-component type="Label" name="go_text"></anvil-component></a>
-            <anvil-component type="Label" name="go_domain" prop:role='["fine-print"]'></anvil-component>
+            <div class="nd-vbgo" anvil:name="go_part">
+              <a class="ui-btn primary lg" anvil:name="go_link" href="#" target="_blank" rel="noopener noreferrer nofollow ugc"><anvil-component type="Label" name="go_text"></anvil-component></a>
+              <anvil-component type="Label" name="go_domain" prop:role='["fine-print"]'></anvil-component>
+            </div>
           </div>
         </div>
         <div class="nd-vbreport">

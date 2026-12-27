@@ -38,7 +38,7 @@ class Demo(DemoTemplate):
         vb.VB.noindex(True)
         if self.page:
             vb.window.document.title = self.page["title"]
-            vb.VB.demoVideo(self.dom_nodes["video"], self.page["youtube"], self.page["poster"], self.page["title"])
+            vb.VB.demoVideo(self.dom_nodes["video"], self.page["youtube"], self.page["poster"], self.page["title"], self.page["color"])
 
     @handle("", "hide")
     def form_hide(self, **event_args):

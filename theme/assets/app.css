@@ -1717,3 +1717,9 @@ body, .ui { letter-spacing: -.01em; }
 .anvil-role-st-handle { width: fit-content; }
 @media (min-width: 721px) { .st-bar .ui-tabs button { margin-right: 14px; } .st-bar input[type=search].anvil-role-st-search { max-width: 170px; } }
 @media (max-width: 720px) { .rc-head h1 { flex: 1 0 100%; } }
+/* contrast (axe, 27 December): white on the bright dark-mode red and blue, blue on the pale blue fill, links inside a sentence */
+.ui-dark .vb-logo .tube, .ui-dark .vb-record-btn, .ui-dark .ui-btn.primary.vb-record-btn, .ui-dark .ui-header .ui-btn.primary.vb-record-btn, .ui-dark .ui-toast.error { background: #d92d20; }
+.ui-avatar-btn, .anvil-role-avatar > button { background: var(--c-btn-primary); }
+.ui-badge.brand, .anvil-role-badge.anvil-role-badge-brand, .vd-pipe button.cur, .ed-looks button.on, .ed-chips button.on, .anvil-role-pf-avatar { color: var(--c-link); }
+.ui :is(p, small, li, span) > a.vb-link { text-decoration: underline; text-underline-offset: 2px; }
+.ed-sc .d { color: #fff; }

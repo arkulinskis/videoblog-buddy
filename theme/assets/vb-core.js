@@ -48,6 +48,11 @@
   };
   VB.isPhone = function () { return window.matchMedia && matchMedia('(max-width: 720px)').matches; };
   VB.canScreen = function () { return !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) && !/Android|iPhone|iPad/i.test(navigator.userAgent); };
+  VB.inkOn = function (hex) {  // white or near-black text on this colour, whichever reads better (WCAG)
+    var m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || ''); if (!m) return '#fff';
+    var l = [1, 2, 3].map(function (i) { var v = parseInt(m[i], 16) / 255; return v <= 0.04 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+    return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2] > 0.18 ? '#161616' : '#fff';
+  };
   VB.mix = function (hex, amt) {  // lighten (amt > 0) or darken (amt < 0) a #rrggbb colour
     var n = parseInt(String(hex || '#cc181e').slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
     var t = amt > 0 ? 255 : 0, k = Math.abs(amt);

@@ -241,8 +241,8 @@
       var t = byId[sc.take], src = srcs && srcs[sc.take];
       if (!t) return;
       var dur = t.duration || 0, a = clamp(sc['in'] || 0, 0, dur), b = clamp(sc.out || dur, a, dur), speed = sc.speed || 1;
-      var keep = [[a, b]];
-      VB.mergeCuts(sc.cuts || [], a, b).forEach(function (c) {
+      var keep = [[a, b]], fixes = (sc.fixes || []).filter(function (f) { return f.a >= a - 0.02 && f.b <= b + 0.02; }).sort(function (x, y) { return x.a - y.a; });
+      VB.mergeCuts(VB.cutsAround(sc.cuts || [], fixes), a, b).forEach(function (c) {
         var nk = [];
         keep.forEach(function (k) {
           if (c[1] <= k[0] || c[0] >= k[1]) { nk.push(k); return; }
@@ -252,13 +252,17 @@
         keep = nk;
       });
       var segs = [], so = 0;
+      /* a replaced sentence is its own piece: as long as the new words, the picture slowed or quickened to match (vb-say.js) */
       keep.filter(function (k) { return k[1] - k[0] > 0.04; }).forEach(function (k) {
-        var len = (k[1] - k[0]) / speed; segs.push({ a: k[0], b: k[1], o: so, len: len }); so += len;
+        var at = k[0];
+        function piece(x, y, f) { var len = f ? f.len / speed : (y - x) / speed; if (y - x < 0.001) return; segs.push({ a: x, b: y, o: so, len: len, speed: (y - x) / len, fix: f || null }); so += len; }
+        fixes.forEach(function (f) { if (f.a < k[0] - 0.02 || f.b > k[1] + 0.02) return; piece(at, f.a); piece(f.a, f.b, f); at = f.b; });
+        piece(at, k[1]);
       });
       if (!segs.length) return;
       var zooms = sc.zooms && sc.zooms.length ? sc.zooms : (edit.zoom && edit.zoom.auto && t.mode !== 'cam' ? VB.autoZooms(t.clicks, edit.zoom) : []);
-      var ps = { sc: sc, i: i, type: 'take', take: t, src: src || null, start: o, dur: so, segs: segs, speed: speed, zooms: zooms };
-      if (t.words && t.words.words && t.words.words.length) {
+      var ps = { sc: sc, i: i, type: 'take', take: t, src: src || null, start: o, dur: so, segs: segs, speed: speed, zooms: zooms, hides: VB.hidesOf(edit, t.id, sc) };
+      if (t.words && t.words.words && t.words.words.length || fixes.length) {
         ps.words = VB.keptWords(ps);
         if (edit.captions && edit.captions.on) ps.cues = VB.cues(ps.words, VB.cueOpts(edit));
       }
@@ -281,18 +285,26 @@
         for (var j = 0; j < s.segs.length; j++) {
           var g = s.segs[j];
           if (local < g.o + g.len || j === s.segs.length - 1) {
-            return { s: s, si: i, local: local, seg: g, gi: j, srcT: clamp(g.a + (local - g.o) * s.speed, g.a, g.b) };
+            var srcT = clamp(g.a + (local - g.o) * g.speed, g.a, g.b);   // picT: the picture shown (a still while a sentence is replaced)
+            return { s: s, si: i, local: local, seg: g, gi: j, srcT: srcT, picT: g.fix && g.fix.show === 'still' ? g.a : srcT };
           }
         }
       }
     }
     return null;
   };
+  /* The cuts without the parts where a sentence was replaced. */
+  VB.cutsAround = function (cuts, fixes) {
+    fixes.forEach(function (f) {
+      var out = []; cuts.forEach(function (c) { if (c[1] <= f.a || c[0] >= f.b) { out.push(c); return; } if (c[0] < f.a) out.push([c[0], f.a]); if (c[1] > f.b) out.push([f.b, c[1]]); }); cuts = out;
+    });
+    return cuts;
+  };
   /* Output time of a source moment in scene si (or -1 if it was cut). */
   VB.outOf = function (plan, si, srcT) {
     var s = plan.scenes[si];
     if (!s || s.type !== 'take') return -1;
-    for (var j = 0; j < s.segs.length; j++) { var g = s.segs[j]; if (srcT >= g.a - 1e-3 && srcT <= g.b + 1e-3) return s.start + g.o + (srcT - g.a) / s.speed; }
+    for (var j = 0; j < s.segs.length; j++) { var g = s.segs[j]; if (srcT >= g.a - 1e-3 && srcT <= g.b + 1e-3) return s.start + g.o + (srcT - g.a) / g.speed; }
     return -1;
   };
   /* YouTube chapters: start at 0:00, at least 3, each at least 10 s. -> [{t, label}] */
@@ -353,30 +365,16 @@
   }
 
   /* ------------------------------------------------------------------ hide / highlight boxes (screen coordinates 0..1) */
-  var tiny = null;
-  function drawBoxes(g, src, map, boxes, t, W, H) {
+  function drawBoxes(g, src, map, boxes, t, W, H) {   // (kind 'blur' is painted into the picture itself, vb-hide.js)
     if (!map || !boxes || !boxes.length) return;
     var m = Math.min(W, H);
     boxes.forEach(function (b) {
-      if (t < b.s || t > b.e) return;
+      if (b.kind === 'blur' || t < b.s || t > b.e) return;
       var k = Math.min(VB.ease((t - b.s) / 0.25), VB.ease((b.e - t) / 0.25));
       var px = b.x * map.iw, py = b.y * map.ih, pw = b.w * map.iw, ph = b.h * map.ih;
       var x = map.x + (px - map.sx) / map.cw * map.w, y = map.y + (py - map.sy) / map.ch * map.h, w = pw / map.cw * map.w, h = ph / map.ch * map.h;
-      var x0 = Math.max(map.x, x), y0 = Math.max(map.y, y), x1 = Math.min(map.x + map.w, x + w), y1 = Math.min(map.y + map.h, y + h);
       g.save();
-      if (b.kind === 'blur') {
-        if (x1 - x0 < 1 || y1 - y0 < 1) { g.restore(); return; }
-        // A mosaic hides the area completely the whole time (no fade, so nothing leaks for a frame).
-        if (!tiny) tiny = document.createElement('canvas');
-        var tw = Math.max(3, Math.round((x1 - x0) / Math.max(10, m * 0.018))), th = Math.max(2, Math.round(tw * (y1 - y0) / (x1 - x0)));
-        tiny.width = tw; tiny.height = th;
-        var tg = tiny.getContext('2d');
-        var sx0 = map.sx + (x0 - map.x) / map.w * map.cw, sy0 = map.sy + (y0 - map.y) / map.h * map.ch;
-        try { tg.drawImage(src.img, sx0, sy0, (x1 - x0) / map.w * map.cw, (y1 - y0) / map.h * map.ch, 0, 0, tw, th); } catch (e) { tg.fillStyle = '#777'; tg.fillRect(0, 0, tw, th); }
-        rr(g, x0, y0, x1 - x0, y1 - y0, m * 0.008); g.clip();
-        g.imageSmoothingEnabled = false; g.drawImage(tiny, 0, 0, tw, th, x0, y0, x1 - x0, y1 - y0); g.imageSmoothingEnabled = true;
-        g.fillStyle = 'rgba(120,120,120,.18)'; g.fillRect(x0, y0, x1 - x0, y1 - y0);
-      } else if (b.kind === 'spot') {
+      if (b.kind === 'spot') {
         g.beginPath(); g.rect(map.x, map.y, map.w, map.h); rr(g, x, y, w, h, m * 0.012);
         g.fillStyle = 'rgba(0,0,0,' + (0.58 * k).toFixed(3) + ')'; g.fill('evenodd');
         g.globalAlpha = k; rr(g, x, y, w, h, m * 0.012); g.lineWidth = Math.max(2, m * 0.004); g.strokeStyle = 'rgba(255,255,255,.9)'; g.stroke();
@@ -626,6 +624,11 @@
     var m = Math.min(W, H);
     g.save(); g.translate(-tilt.x * m * 0.06, tilt.y * m * 0.03); bubble(g, cam, W, H, set); g.restore();
   }
+  /* A replaced sentence covered by a slow zoom: in and out again within the sentence */
+  function closer(zoom, t, seg, take) {
+    var k = Math.min(VB.ease((t - seg.a) / Math.max(0.2, (seg.b - seg.a) * 0.35)), VB.ease((seg.b - t) / Math.max(0.2, (seg.b - seg.a) * 0.35))), f = zoom.k > 0.2 ? [zoom.x, zoom.y] : take.clicks && take.clicks.length ? VB.focusAt(take.clicks, t) : [0.5, 0.45];
+    return { z: Math.max(zoom.z, 1) * (1 + 0.3 * k), x: VB.lerp(zoom.x, f[0], k), y: VB.lerp(zoom.y, f[1], k), k: Math.max(zoom.k, k) };
+  }
   function drawTake(g, W, H, plan, L, o, opt) {
     var e = plan.edit, s = L.s, src = s.src, m = Math.min(W, H), only = opt && opt.only;   // only: one layer, on a clear canvas (vb-nd.js)
     if (!src || src.missing) {
@@ -635,9 +638,10 @@
       g.fillText(src && src.missing ? '“' + (s.take.label || 'Take') + '” is on another computer' : 'Loading…', W / 2, H / 2);
       return;
     }
-    src.frame(L.srcT);
+    src.frame(L.picT);
     var Lo = layoutOf(plan, s), pad = (e.pad || 0) * m, rad = (e.pad > 0.004 ? e.radius || 0 : 0) * m / 1080, zoom = VB.zoomAt(s.zooms, L.srcT, e.zoom && e.zoom.travel);
-    var main = src.main, cam = src.cam, lk = opt && opt.noLook ? null : looksFor(e);
+    if (L.seg.fix && L.seg.fix.show === 'zoom') zoom = closer(zoom, L.srcT, L.seg, s.take);
+    var main = VB.covered(src.main, s.hides, L.picT), cam = src.cam, lk = opt && opt.noLook ? null : looksFor(e);
     if (lk) {
       if (s.take.mode === 'cam') main = VB.gradeSource('main', main, lk.cam, o);
       else {
@@ -645,7 +649,7 @@
         if (lk.screen) main = VB.gradeSource('main', main, lk.screen, o);
       }
     }
-    var bx = s.sc.boxes, t = L.srcT, shot = VB.shotAt && s.sc.shots ? VB.shotAt(s.sc.shots, t) : null, tilt;
+    var bx = s.sc.boxes, t = L.picT, shot = VB.shotAt && s.sc.shots ? VB.shotAt(s.sc.shots, L.srcT) : null, tilt;
     if (Lo.lay === 'full' || Lo.lay === 'camfull') {
       var img = Lo.lay === 'full' ? main : cam;
       if (!only || only === 'bg') background(g, W, H, e.bg, img);
@@ -767,8 +771,8 @@
       if (self.playing) { active = null; stopSample(); syncMusic(); return Promise.resolve(); }
       var L = self.plan && VB.locate(self.plan, self.o), tok = ++seekTok;
       if (!L || L.s.type === 'card' || !L.s.src || L.s.src.kind !== 'video') { draw(); return Promise.resolve(); }
-      var src = L.s.src, ps = [VB.seek(src.main.el, L.srcT)];
-      if (src.cam) ps.push(VB.seek(src.cam.el, L.srcT - src.offset));
+      var src = L.s.src, ps = [VB.seek(src.main.el, L.picT)];
+      if (src.cam) ps.push(VB.seek(src.cam.el, L.picT - src.offset));
       draw();
       return Promise.all(ps).then(function () { if (tok === seekTok) draw(); }, function () { draw(); });
     };
@@ -793,27 +797,32 @@
       var s = L.s, key = L.si + ':' + (L.gi || 0), dt = Math.min(0.1, (now - last) / 1000); last = now;
       var voice = clamp(plan.edit.voice == null ? 1 : plan.edit.voice, 0, 1) * VB.audioEnv(plan, self.o);
       if (s.type === 'take' && s.src && s.src.kind === 'video') {
-        stopSample();
-        var el = s.src.main.el, cam = s.src.cam && s.src.cam.el;
+        var el = s.src.main.el, cam = s.src.cam && s.src.cam.el, fix = L.seg.fix;
+        if (fix && fix.show === 'still') {   // the picture stands, the clock runs with the new sentence
+          if (active !== key) { stopSample(); pauseAll([]); active = key; if (Math.abs(el.currentTime - L.picT) > 0.05) el.currentTime = L.picT; if (cam) cam.currentTime = Math.max(0, L.picT - s.src.offset); if (!s.sc.mute) sayFix(s, L, voice); return; }
+          self.o += dt; if (self.o >= plan.outDur) finish(); return;
+        }
         if (active !== key) {
-          pauseAll([el, cam]);
-          el.playbackRate = s.speed; if (cam) cam.playbackRate = s.speed;
+          stopSample(); pauseAll([el, cam]);
+          if (fix && !s.sc.mute) sayFix(s, L, voice);
+          el.playbackRate = clamp(L.seg.speed, 0.1, 8); if (cam) cam.playbackRate = el.playbackRate;
           if (Math.abs(el.currentTime - L.srcT) > 0.08) el.currentTime = L.srcT;
           if (cam && Math.abs(cam.currentTime - (L.srcT - s.src.offset)) > 0.08) cam.currentTime = Math.max(0, L.srcT - s.src.offset);
           el.play()['catch'](function () {}); if (cam) cam.play()['catch'](function () {});
           active = key; return;
         }
-        el.muted = !!s.sc.mute; el.volume = voice;
+        el.muted = !!s.sc.mute || !!fix; el.volume = voice; if (sampleNode && sampleNode._g) sampleNode._g.gain.value = voice;
         if (el.seeking || el.readyState < 2) return;
         var t = el.currentTime;
         if (t >= L.seg.b - 0.025 || el.ended) { self.o = s.start + L.seg.o + L.seg.len + 0.0005; active = null; if (self.o >= plan.outDur - 0.001) finish(); return; }
         if (t < L.seg.a - 0.3) return;  // still seeking into place
-        self.o = s.start + L.seg.o + (t - L.seg.a) / s.speed;
+        self.o = s.start + L.seg.o + (t - L.seg.a) / L.seg.speed;
         if (cam) { var ct = t - s.src.offset; if (cam.paused && !cam.ended) cam.play()['catch'](function () {}); if (!cam.ended && Math.abs(cam.currentTime - ct) > 0.25) cam.currentTime = Math.max(0, ct); }
         return;
       }
       if (active !== key) { pauseAll([]); active = key; stopSample(); }
-      if (s.type === 'take' && s.src && s.src.kind === 'sample' && !s.sc.mute) {
+      if (s.type === 'take' && s.src && s.src.kind === 'sample' && !s.sc.mute && L.seg.fix) { if (sampleKey !== key) { sayFix(s, L, voice); sampleKey = key; } else if (sampleNode && sampleNode._g) sampleNode._g.gain.value = voice; }
+      else if (s.type === 'take' && s.src && s.src.kind === 'sample' && !s.sc.mute) {
         var a2 = ensureAc();
         if (a2 && sampleKey !== key) {
           stopSample();
@@ -824,6 +833,12 @@
       }
       self.o += dt;
       if (self.o >= plan.outDur) finish();
+    }
+    /* the replaced sentence, from where the playhead is */
+    function sayFix(s, L, voice) {
+      var a = ensureAc(), b = a && VB.fixBuffer && VB.fixBuffer(L.seg.fix, a); if (!b) return;
+      var at = Math.max(0, (L.local - L.seg.o) * s.speed); if (at >= b.duration) return;
+      var n = a.createBufferSource(), gn = a.createGain(); n.buffer = b; n.playbackRate.value = s.speed; gn.gain.value = voice; n.connect(gn); gn.connect(a.destination); n.start(0, at); sampleNode = n; sampleNode._g = gn;
     }
     function finish() { self.o = self.plan.outDur; self.pause(); if (opts.onEnd) opts.onEnd(); }
     function loop(now) {
@@ -904,7 +919,7 @@
       }
       var p2 = VB.plan(plan.edit, Object.keys(takes).map(function (k) { return takes[k]; }), srcs);
       var ac = new (window.AudioContext || window.webkitAudioContext)(); cleanup.push(function () { ac.close(); });
-      await ac.resume();
+      await ac.resume(); await VB.loadFixes(p2);
       await VB.loadFrameFonts();
       var dest = ac.createMediaStreamDestination(), voice = ac.createGain();
       var voiceOut = VB.voiceChain(ac, voice, plan.edit.voice_fx);
@@ -960,7 +975,14 @@
         var src2 = s.src;
         for (var gi = 0; gi < s.segs.length; gi++) {
           var seg = s.segs[gi];
-          if (src2.kind === 'video') {
+          if (seg.fix) {
+            var fb = VB.fixBuffer(seg.fix, ac), fn = ac.createBufferSource(), fg = ac.createGain(), fel = src2.kind === 'video' ? src2.main.el : null, fcam = src2.cam && src2.cam.el;
+            if (fel) { rec.pause(); if (music) music.pause(); await VB.seek(fel, seg.a); if (fcam) await VB.seek(fcam, Math.max(0, seg.a - src2.offset)); elGain[s.take.id].gain.value = 0; frame(s.start + seg.o); rec.resume(); if (music) music.play()['catch'](function () {}); }
+            fn.buffer = fb; fn.playbackRate.value = s.speed; fg.gain.value = s.sc.mute ? 0 : 1; fn.connect(fg); fg.connect(voice); fn.start(0);
+            if (fel && seg.fix.show !== 'still') { fel.playbackRate = clamp(seg.speed, 0.1, 8); await fel.play(); if (fcam) { fcam.playbackRate = fel.playbackRate; fcam.play()['catch'](function () {}); } }
+            await clockRun(s.start + seg.o, seg.len);
+            if (fel) { fel.pause(); if (fcam) fcam.pause(); }
+          } else if (src2.kind === 'video') {
             var el = src2.main.el, cam = src2.cam && src2.cam.el;
             rec.pause(); if (music) music.pause();
             await VB.seek(el, seg.a); if (cam) await VB.seek(cam, Math.max(0, seg.a - src2.offset));
@@ -1001,7 +1023,7 @@
 
   /* ------------------------------------------------------------------ frames + thumbnails */
   /* A still of a take at t: {screen: canvas, face: canvas|null} */
-  VB.grabFrame = async function (take, t) {
+  VB.grabFrame = async function (take, t, edit) {   // edit: with its private data covered
     var src = await VB.openTake(take, { fresh: true });
     try {
       if (src.missing) return null;
@@ -1009,7 +1031,8 @@
       if (src.kind === 'video') { await VB.seek(src.main.el, t); if (src.cam) await VB.seek(src.cam.el, Math.max(0, t - src.offset)); }
       else src.frame(t);
       function copy(s) { if (!s) return null; var c = document.createElement('canvas'); c.width = s.w; c.height = s.h; c.getContext('2d').drawImage(s.img, 0, 0, s.w, s.h); return c; }
-      var screen = copy(src.main), face = copy(src.cam);
+      var hides = VB.hidesOf(edit, take.id); ((edit && edit.scenes) || []).forEach(function (sc) { if (sc.take === take.id) hides = hides.concat(VB.hidesOf(null, null, sc)); });
+      var screen = copy(VB.covered(src.main, hides, t, 'grab')), face = copy(src.cam);
       if (take.mode === 'cam') { face = screen; }
       return { screen: screen, face: face };
     } finally { src.release(); }

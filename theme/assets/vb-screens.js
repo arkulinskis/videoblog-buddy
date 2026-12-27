@@ -14,11 +14,12 @@
 
   UI.page('record', { title: 'Record', nav: 'Record', icon: 'record', auth: 'user', order: 20 }, function (view, ctx) {
     var S = Object.assign({ mode: VB.canScreen() ? 'screen_cam' : 'cam', camId: '', micId: undefined, quality: '1080', systemAudio: true, countdown: 3, prompter: true, pip: true, speed: 38,
-      shape: 'circle', pos: 'br' }, UI.store.get('rec', {}));
+      shape: 'circle', pos: 'br', listen: 'off' }, UI.store.get('rec', {}));
     if (!VB.canScreen()) S.mode = 'cam';
     var data = null, video = null, takes = [], R = null, state = 'idle', timer = 0, raf = 0, prompter = null, review = null, reviewPlayer = null;
     var cancelCount = null, quietSince = 0, unsub = null, dead = false, pendingTab = null, lastLight = 0;
-    function save() { UI.store.set('rec', { mode: S.mode, camId: S.camId, micId: S.micId, quality: S.quality, systemAudio: S.systemAudio, countdown: S.countdown, prompter: S.prompter, pip: S.pip, speed: S.speed, shape: S.shape, pos: S.pos, grid: S.grid, lookPrev: S.lookPrev }); UI.store.set('rec.cam', { shape: S.shape, pos: S.pos }); }
+    var run = null, parts = [], shown = true, only = ctx.args[1] && ctx.args[1] !== 'recipe' ? ctx.args[1] : '', ask = ctx.args[1] === 'recipe';   // the app demo recipe (vb-recipe.js); shown: the prompts may be on this screen
+    function save() { UI.store.set('rec', { mode: S.mode, camId: S.camId, micId: S.micId, quality: S.quality, systemAudio: S.systemAudio, countdown: S.countdown, prompter: S.prompter, pip: S.pip, speed: S.speed, shape: S.shape, pos: S.pos, grid: S.grid, lookPrev: S.lookPrev, listen: S.listen }); UI.store.set('rec.cam', { shape: S.shape, pos: S.pos }); }
     function q(s) { return view.querySelector(s); }
 
     view.innerHTML = '<div class="ui-wrap"><div class="ui-skel" style="height:420px"></div></div>';
@@ -28,10 +29,11 @@
       return UI.api('planner_get').then(function (d) {
         data = d;
         if (!vid) { video = null; takes = []; return; }
-        return UI.api('video_get', vid).then(function (r) { video = r.video; takes = r.takes; }, function () { video = null; takes = []; UI.toast('That video wasn\'t found: recording into a new one.'); });
+        return UI.api('video_get', vid).then(function (r) { video = r.video; takes = r.takes; pickParts(); }, function () { video = null; takes = []; UI.toast('That video wasn\'t found: recording into a new one.'); });
       }).then(draw);
     }
 
+    function pickParts() { parts = VB.recipeParts(video && video.recipe).filter(function (p) { return !only || p.k === only; }); run = null; }
     function draw() {
       var canScreen = VB.canScreen();
       view.innerHTML = '<div class="ui-wrap rc-wrap"><div class="rc-head"><h1><i class="vb-rec-dot"></i>Record</h1>' +
@@ -51,6 +53,7 @@
           '<div class="rc-takes" data-takes></div>' +
         '</section><aside class="ui-card rc-panel" data-panel></aside></div></div>';
       drawPanel(); drawBar(); drawTakes(); drawPrompt(); applyBubble(); refreshDevices();
+      if (ask) { ask = false; recipeDialog(); }
       if (!pendingTab && VB.pendingTab) { pendingTab = VB.pendingTab; VB.pendingTab = null; }
       if (pendingTab) { var p = pendingTab; pendingTab = null; startFromTab(p); }
     }
@@ -141,7 +144,16 @@
     function drawBar() {
       var bar = q('[data-bar]'); if (!bar) return;
       var rec = state === 'recording' || state === 'paused';
-      if (rec) {
+      if (rec && run) {
+        var lastOne = !run.left().filter(function (p) { return p.k !== run.part().k; }).length;
+        bar.innerHTML = '<span class="rc-timer" data-timer>' + VB.fmtTime(R ? R.t() : 0) + '</span>' +
+          (run.wait ? (run.full() ? '' : '<button class="ui-btn primary" data-act="go"><i class="rec-dot"></i>Record “' + esc(run.part().title) + '”</button>')
+            : '<button class="ui-btn primary" data-act="next">' + UI.icon('check') + (lastOne ? 'That was the last part' : 'Next part') + '</button>') +
+          '<button class="ui-btn" data-act="again">' + UI.icon('refresh') + (run.wait ? 'Last part again' : 'This part again') + '</button>' +
+          (run.wait ? '' : '<button class="ui-btn" data-act="pause">' + UI.icon(state === 'paused' ? 'play' : 'pause') + (state === 'paused' ? 'Resume' : 'Pause') + '</button>') +
+          '<button class="ui-btn' + (run.full() ? ' primary' : '') + '" data-act="stop">' + UI.icon('stop') + (run.full() ? 'Finish' : 'Stop') + '</button>' +
+          '<span class="grow"></span><div class="rc-mic"><div class="vb-meter"><i data-meter2></i></div><span data-micmsg2></span></div>';
+      } else if (rec) {
         bar.innerHTML = '<span class="rc-timer" data-timer>' + VB.fmtTime(R ? R.t() : 0) + '</span>' +
           '<button class="ui-btn" data-act="pause">' + UI.icon(state === 'paused' ? 'play' : 'pause') + (state === 'paused' ? 'Resume' : 'Pause') + '</button>' +
           '<button class="ui-btn" data-act="mark" title="Chapter marker (M)">' + UI.icon('flag') + 'Marker</button>' +
@@ -164,15 +176,49 @@
     function drawPrompt() {
       var box = q('[data-prompt-wrap]'); if (!box) return;
       if (prompter) { prompter.destroy(); prompter = null; }
+      if (parts.length && state !== 'review') { drawParts(box); return; }
       if (!S.prompter || state === 'review') { box.innerHTML = ''; return; }
       var script = video && video.script;
       box.innerHTML = '<div class="rc-prompt' + (script ? '' : ' none') + '" data-prompter></div><div class="rc-prompt-bar"><span>Teleprompter</span>' +
         '<button class="ui-btn sm" data-pr="toggle">' + UI.icon('play') + 'Scroll</button><button class="ui-btn sm" data-pr="slower">−</button><span data-prspeed>' + S.speed + '</span><button class="ui-btn sm" data-pr="faster">+</button>' +
         '<button class="ui-btn sm ghost" data-pr="reset">' + UI.icon('refresh') + 'Top</button>' +
         (video ? '<a class="ui-btn sm ghost" href="#video/' + esc(video.id) + '/script">' + UI.icon('edit') + 'Edit script</a><a class="ui-btn sm ghost" href="#prompter/' + esc(video.id) + '">' + UI.icon('scroll') + 'Full screen</a>' : '') +
-        '<span class="small">Starts scrolling when you record.</span></div>';
+        '<label class="nd-vbear"><span class="sr-only">How the teleprompter rolls</span><select data-listen>' + VB.LISTEN.map(function (m) { return '<option value="' + m[0] + '"' + (S.listen === m[0] ? ' selected' : '') + '>' + m[1] + '</option>'; }).join('') + '</select></label></div>' +
+        (script ? '' : '<div class="nd-vbrcpask"><span>Showing an app? Record it in five short parts: problem, three steps, result.</span><button class="ui-btn sm" data-recipe>' + UI.icon('list') + 'App demo recipe</button></div>');
       prompter = VB.Prompter(q('[data-prompter]'), script || '', { speed: S.speed });
     }
+    /* the app demo recipe: one part at a time. The recording stands still between two parts. */
+    function drawParts(box) {
+      var i = run ? run.i : 0, p = parts[i] || parts[0], live = state === 'recording' || state === 'paused', ask2 = VB.recipeAsk(p.k);
+      box.innerHTML = '<div class="nd-vbparts"><ol>' + parts.map(function (x, n) {
+          var t = run ? run.tries(x.k) : 0;
+          return '<li><button data-part="' + n + '" class="' + (n === i ? 'on' : '') + (t ? ' done' : '') + '"' + (live && !run.wait ? ' disabled' : '') + '>' + (t ? UI.icon('check') : '') + '<b>' + esc(x.title) + '</b><small>' + x.secs + ' s' + (t > 1 ? ', ' + t + ' tries' : '') + '</small></button></li>'; }).join('') + '</ol>' +
+        '<div class="now"><p class="t"><span>' + (live && !run.wait ? 'Recording' : live ? 'Up next' : 'First') + ': ' + esc(p.title) + '</span><span class="s" data-parttime>' + partTime() + '</span></p>' +
+        (live && !shown ? '<p class="hid">Your lines are hidden, because this screen is in the recording.</p><button class="ui-btn sm" data-showlines>This page is on another screen: show them</button>'
+          : '<p class="say">' + (p.say ? esc(p.say).replace(/\(pause\)/gi, '⏸') : '<span class="muted">' + esc(ask2.ask) + '</span>') + '</p>' + (p.show || !p.say ? '<p class="show">On screen: ' + esc(p.show || ask2.show) + '</p>' : '')) + '</div>' +
+        (live ? '' : '<div class="ui-row"><button class="ui-btn sm" data-recipe>' + UI.icon('edit') + 'Edit the recipe</button>' + (only ? '<button class="ui-btn sm ghost" data-allparts>Record all parts</button>' : '<button class="ui-btn sm ghost" data-norecipe>Record without it</button>') +
+          '<span class="small muted">You see these lines while you record. They are never in the recorded picture of a tab or a window.</span></div>') + '</div>';
+    }
+    function partTime() { if (!run || run.from == null || !R) return (parts[run ? run.i : 0] || {}).secs + ' s'; return Math.max(0, Math.round(R.t() - run.from)) + ' of ' + run.part().secs + ' s'; }
+    function pipPart() {   // the same, small, in the floating window
+      if (!run || !VB.pip.win) return;
+      var p = run.part(), all = run.full();
+      VB.pip.update({ paused: state === 'paused', part: (all ? '<b>All parts are recorded</b>' : '<span class="s">' + partTime() + '</span><b>' + (run.wait ? 'Up next: ' : '') + esc(shown ? p.title : 'Part ' + (run.i + 1)) + '</b>' + (shown ? (p.say ? '<p>' + esc(p.say) + '</p>' : '') + (p.show ? '<em>On screen: ' + esc(p.show) + '</em>' : '') : '')) +
+        '<div class="r">' + (all ? '<button class="go" data-a="stop">Finish</button>' : run.wait ? '<button class="go" data-a="go">Record it</button>' : '<button class="go" data-a="next">Next part</button>') + '<button data-a="again">' + (run.wait ? 'Last part again' : 'Again') + '</button></div>' });
+    }
+    function showPart() { drawBar(); drawPrompt(); pipPart(); }
+    function recipeDialog() {
+      return VB.recipeDialog({ recipe: video && video.recipe, product: video && video.product && data.products.filter(function (p) { return p.id === video.product.id; })[0], save: function (r) {
+        return ensureVideo().then(function () { return UI.api('video_update', video.id, { recipe: r }); }).then(function (x) { video = x.video; S.prompter = true; pickParts(); draw(); UI.toast('Recipe saved. Press Record: it starts with “' + parts[0].title + '”.', 'ok'); });
+      } });
+    }
+    function listen() {   // the prompters on this page and in the floating window hear the microphone of the recording
+      [prompter, VB.pip.prompter].forEach(function (p, i) {
+        if (!p || (i && S.listen === 'words')) { if (p) VB.listenTo(p, 'voice', { level: function () { return R ? R.level() : 0; } }); return; }   // one speech recognition at a time
+        VB.listenTo(p, S.listen, { level: function () { return R && R.mic ? R.level() : 0; }, lang: speechLang(), onMode: function (m) { S.listen = m; save(); var s = q('[data-listen]'); if (s) s.value = m; } }).then(function (m) { if (m !== S.listen) { S.listen = m; save(); var s = q('[data-listen]'); if (s) s.value = m; } });
+      });
+    }
+    function speechLang() { var t = ' ' + String((video && video.script) || '').toLowerCase() + ' ', fr = (t.match(/ (le|la|les|des|est|une|pour|vous|dans|avec) /g) || []).length, en = (t.match(/ (the|is|and|to|you|with|for|this|of) /g) || []).length, l = navigator.language || 'en-US'; return fr > en ? (/^fr/.test(l) ? l : 'fr-FR') : /^en/.test(l) ? l : 'en-US'; }
     function drawTakes() {
       var box = q('[data-takes]'); if (!box) return;
       if (!video) { box.innerHTML = '<p class="small muted">Takes you keep are saved into a new video. Record as many as you like: you\'ll pick and trim them in the editor.</p>'; return; }
@@ -301,8 +347,10 @@
     }
     function openPip() {
       if (!S.pip || !VB.pip.supported() || S.mode === 'cam') return Promise.resolve(null);
-      return VB.pip.open({ cam: null, script: S.prompter && video && video.script, speed: S.speed, onAction: function (a) { act(a); } });
+      return VB.pip.open({ cam: null, script: '', parts: parts.length > 0, onAction: function (a) { act(a); } });   // the words come when we know what is shared
     }
+    /* A shared tab or window never shows this page or the floating window. A whole screen shows everything on it. */
+    function wholeScreen() { var t = S.mode !== 'cam' && R && R.display && R.display.getVideoTracks()[0], s = t && t.getSettings ? t.getSettings() : null; return !!(t && !R.display._tab && s.displaySurface !== 'browser' && s.displaySurface !== 'window'); }
     /* Record: floating window first (it needs the click), then the screen picker, countdown, go. */
     function record(tabId, source) {
       if (state !== 'idle') return;
@@ -310,17 +358,21 @@
       pipP.then(function () {
         return prime(S.mode !== 'cam', tabId);
       }).then(function () {
-        if (VB.pip.win && R.cam) VB.pip.fill({ cam: R.cam, script: S.prompter && video && video.script, speed: S.speed, onAction: function (a) { act(a); } });
+        shown = !wholeScreen();
+        if (VB.pip.win) VB.pip.fill({ cam: R.cam, script: shown && !parts.length && S.prompter && video && video.script, parts: parts.length > 0, speed: S.speed, onAction: function (a) { act(a); } });
+        if (!shown) say('whole', 'warn', 'You share your whole screen, so everything on it is recorded, this floating window too. Your lines are hidden here. Read them on a phone or another computer: open the teleprompter there.', video ? '<button class="ui-btn sm" data-copyaddr>Copy its address</button>' : '');
         return countdown(S.countdown);
       }).then(function () {
         R.start(video ? video.id : null, source);
         state = 'recording'; quietSince = 0;
         VB.ext.send('rec', { on: true });
-        if (prompter && S.prompter) prompter.start();
+        if (parts.length) { run = VB.RecipeRun(parts); run.begin(R.t()); R.mark('chapter', parts[0].title); drawPrompt(); pipPart(); }
+        if (prompter && S.prompter) { if (S.listen !== 'off') listen(); if (shown) prompter.start(); }
+        if (!shown && !parts.length) { var pbox = q('[data-prompter]'); if (pbox) pbox.classList.add('covered'); }
         VB.pip.update({ prompt: true });
         q('[data-live]').hidden = false;
         window.onbeforeunload = function () { if (R) R.flush(); return 'You are recording. Leave anyway?'; };
-        say('', '', ''); VB.vault.persist();
+        if (shown) say('', '', ''); VB.vault.persist();
         tick(); drawBar();
       })['catch'](function (e) { if (e && e.message !== 'cancelled') console.warn(e); state = 'idle'; drawBar(); VB.pip.close(); });
     }
@@ -332,6 +384,7 @@
         if (el) el.textContent = t; if (lt) lt.textContent = t;
         var live = q('[data-live]'); if (live) live.classList.toggle('paused', state === 'paused');
         VB.pip.update({ time: t, paused: state === 'paused' });
+        if (run && run.from != null) { var over = R.t() - run.from > run.part().secs * 1.2, pt = q('[data-parttime]'); if (pt) { pt.textContent = partTime(); pt.classList.toggle('over', over); } VB.pip.update({ paused: state === 'paused', partTime: partTime(), over: over }); }
       }, 250);
     }
     function flash(text) {
@@ -344,6 +397,7 @@
       if (a === 'choose') { if (R && R.display) { R.display.getTracks().forEach(function (t) { t.stop(); }); R.display = null; } return prime(true)['catch'](function () {}); }
       if (a === 'cancel') { if (cancelCount) cancelCount(); return; }
       if (state !== 'recording' && state !== 'paused') return;
+      if (run && partAct(a)) return;
       if (a === 'pause') {
         if (state === 'recording') { R.pause(); state = 'paused'; if (prompter) prompter.pause(); VB.pip.update({ paused: true, prompt: false }); VB.ext.send('rec', { on: true, paused: true }); }
         else { R.resume(); state = 'recording'; if (prompter && S.prompter) prompter.start(); VB.pip.update({ paused: false, prompt: true }); VB.ext.send('rec', { on: true }); }
@@ -360,8 +414,26 @@
         });
       }
     }
+    function partAct(a) {
+      function rest() { if (state === 'recording') { R.pause(); state = 'paused'; VB.ext.send('rec', { on: true, paused: true }); } }
+      if (a === 'pause' && run.wait) a = 'go';
+      if (a === 'go') {
+        if (!run.wait) return true;
+        R.resume(); state = 'recording'; VB.ext.send('rec', { on: true }); run.begin(R.t()); R.mark('chapter', run.part().title);
+      } else if (a === 'next') {
+        if (run.wait) return partAct('go');
+        run.end(R.t()); rest(); var n = run.next(); if (n >= 0) run.i = n;
+      } else if (a === 'again') {
+        if (run.wait) { var l = run.runs[run.runs.length - 1]; if (l) run.i = parts.findIndex(function (p) { return p.k === l[0]; }); run.redo = true; }
+        else { run.end(R.t(), false); rest(); }
+        flash('Say “' + run.part().title + '” again');
+      } else if (a.indexOf('part:') === 0) { if (run.wait) { run.i = +a.slice(5); run.redo = true; } }
+      else return false;
+      showPart(); return true;
+    }
     function stop(silent) {
       if (state !== 'recording' && state !== 'paused') return Promise.resolve(null);
+      var runs = null; if (run) { run.end(R.t()); runs = run.runs; run = null; }
       var thumb = VB.liveThumb(q('[data-scr]'), q('[data-bubble]'), S.mode === 'cam' ? 'cam' : S.mode);
       if (S.mode === 'cam') thumb = VB.liveThumb(null, q('[data-camfull]'), 'cam');
       state = 'saving'; drawBar(); clearInterval(timer);
@@ -371,13 +443,13 @@
       VB.pip.close();
       var live = q('[data-live]'); if (live) live.hidden = true;
       return R.stop().then(function (info) {
-        info.thumb = thumb;
+        info.thumb = thumb; info.runs = runs;
         if (silent) { state = 'idle'; drawBar(); return info; }
         showReview(info); return info;
       }, function (e) {
         state = 'idle'; drawBar();
         if (!e.info || !e.info.mainBlob) { UI.toast(e.message, 'error'); return null; }
-        e.info.thumb = thumb; showLost(e.info); return null;
+        e.info.thumb = thumb; e.info.runs = runs; showLost(e.info); return null;
       });
     }
     /* No room to keep it: the files are already in Downloads; free some space and try again without recording it twice. */
@@ -400,8 +472,9 @@
         '<div class="facts"><span>' + VB.fmtTime(info.duration) + '</span><span>' + VB.fmtBytes(info.bytes) + '</span><span>' + UI.plural(info.markers.length, 'marker') + '</span>' +
           (info.main.surface === 'browser' ? '<span>' + UI.plural(info.clicks.length, 'click') + ' recorded</span>' : (S.mode !== 'cam' ? '<span>Clicks are recorded when you share a tab with the extension on</span>' : '')) + '</div>' +
         (gapsText(info) ? '<p class="rc-warn">' + UI.icon('info') + ' ' + esc(gapsText(info)) + '</p>' : '') +
+        (info.runs ? '<p class="small" style="margin:0 0 10px">' + (info.runs.length ? UI.plural(info.runs.length, 'part') + ' recorded: ' + parts.filter(function (p) { return info.runs.some(function (r) { return r[0] === p.k; }); }).map(function (p) { return esc(p.title); }).join(', ') + '. Keep the take and they are cut and put in order for you.' : 'No part was long enough to use.') + '</p>' : '') +
         '<label class="ui-field"><span>Name this take</span><input type="text" data-rvlabel maxlength="60" value="Take ' + n + '"></label>' +
-        '<div class="ui-row" style="margin-top:12px"><button class="ui-btn primary" data-rv="keep">' + UI.icon('check') + 'Keep take</button>' +
+        '<div class="ui-row" style="margin-top:12px"><button class="ui-btn primary" data-rv="keep">' + UI.icon('check') + (info.runs && info.runs.length ? 'Keep it and make the video' : 'Keep take') + '</button>' +
         '<button class="ui-btn" data-rv="retake">' + UI.icon('refresh') + 'Retake</button><button class="ui-btn ghost danger" data-rv="discard">' + UI.icon('trash') + 'Discard</button>' +
         '<span class="ui-spacer"></span><button class="ui-btn ghost sm" data-rv="dl">' + UI.icon('download') + 'Download raw</button></div></div>';
       var t = { id: 'review', key: info.key, mode: info.mode, duration: info.duration, cam_offset: info.cam_offset, clicks: info.clicks, markers: info.markers, main: info.main, cam: info.cam, label: 'Take' };
@@ -434,10 +507,15 @@
     }
     function keep(btn) {
       var info = review, label = (q('[data-rvlabel]').value || '').trim();
-      var meta = Object.assign({}, info, { label: label }); delete meta.mainBlob; delete meta.camBlob;
+      var meta = Object.assign({}, info, { label: label }); delete meta.mainBlob; delete meta.camBlob; delete meta.runs;
       return UI.busy(btn, ensureVideo().then(function (v) { return UI.api('take_add', v.id, meta); })).then(function (r) {
         takes.push(r.take); video.status = r.video.status; if (R) R.settled(info.key); else VB.vault.settle(info.key);
-        endReview(); draw();
+        var used = parts.slice(); endReview();
+        if (info.runs && info.runs.length) {
+          var prod = video.product && data.products.filter(function (p) { return p.id === video.product.id; })[0], ed = VB.recipeEdit({ video: video, take: r.take, runs: info.runs, parts: used, product: prod, handle: data.handle });
+          return UI.api('video_update', video.id, { edit: ed, duration: +VB.plan(ed, takes, null).outDur.toFixed(1) }).then(function () { UI.toast('Your parts are in the timeline.', 'ok'); if (!dead) UI.go('edit', video.id); }, function () { draw(); });
+        }
+        draw();
         UI.toast('Take kept. Record another, or open the editor.', 'ok');
         if (takes.length === 1 && !UI.store.get('first-take-cheer')) { UI.store.set('first-take-cheer', 1); VB.confetti(80); }
       });
@@ -470,6 +548,12 @@
     view.addEventListener('click', function (e) {
       var t = e.target, b;
       if ((b = t.closest('[data-act]'))) { act(b.getAttribute('data-act')); return; }
+      if (t.closest('[data-recipe]')) { recipeDialog(); return; }
+      if ((b = t.closest('[data-part]'))) { if (run) act('part:' + b.getAttribute('data-part')); else if (!only && video) { only = parts[+b.getAttribute('data-part')].k; if (video.edit && (video.edit.scenes || []).length) { pickParts(); draw(); } else only = ''; } return; }
+      if (t.closest('[data-allparts]')) { only = ''; pickParts(); draw(); return; }
+      if (t.closest('[data-norecipe]')) { UI.api('video_update', video.id, { recipe: {} }).then(function (x) { video = x.video; pickParts(); draw(); }); return; }
+      if (t.closest('[data-showlines]')) { shown = true; showPart(); return; }
+      if (t.closest('[data-copyaddr]')) { VB.copy(location.origin + location.pathname + '#prompter/' + video.id, 'The address'); return; }
       if (t.closest('[data-lightfix]')) {
         var cv0 = camVideo();
         if (!cv0) { UI.toast('Allow the camera first, then try again.'); return; }
@@ -522,6 +606,7 @@
       if (t.matches('[data-sys]')) { S.systemAudio = t.checked; save(); if (R) R.opts.systemAudio = S.systemAudio; return; }
       if (t.matches('[data-prompton]')) { S.prompter = t.checked; save(); drawPrompt(); return; }
       if (t.matches('[data-pipon]')) { S.pip = t.checked; save(); return; }
+      if (t.matches('[data-listen]')) { S.listen = t.value; save(); if (state === 'recording' || S.listen === 'words') listen(); else if (S.listen === 'off') { VB.stopListening(prompter); VB.stopListening(VB.pip.prompter); } return; }
       if (t.matches('[data-gridon]')) { S.grid = t.checked; save(); return; }
       if (t.matches('[data-lookprev]')) { S.lookPrev = t.value; save(); return; }
       if (t.matches('[data-import]')) importFile(t.files[0]);
@@ -529,7 +614,7 @@
     function onKey(e) {
       if (/INPUT|TEXTAREA|SELECT/.test((e.target.tagName || '')) || e.ctrlKey || e.metaKey || e.altKey) return;
       var k = (e.key || '').toLowerCase();
-      if (k === 'm') act('mark'); else if (k === 'o') act('oops'); else if (k === 'p') act('pause'); else if (k === 's') act('stop');
+      if (k === 'm') act('mark'); else if (k === 'o') act('oops'); else if (k === 'p') act('pause'); else if (k === 's') act('stop'); else if (run && k === 'n') act('next'); else if (run && k === 'r') act('again');
       else if (k === 'escape' && cancelCount) cancelCount();
     }
     document.addEventListener('keydown', onKey);
@@ -555,7 +640,7 @@
           UI.toast('Recording stopped. Saving the take…');
           VB.ext.send('rec', { on: false }); VB.pip.close();
           rr.stop().then(function (info) {
-            var meta = Object.assign({}, info, { label: 'Take (auto-saved)' }); delete meta.mainBlob; delete meta.camBlob;
+            var meta = Object.assign({}, info, { label: 'Take (auto-saved)' }); delete meta.runs; delete meta.mainBlob; delete meta.camBlob;
             return (v ? Promise.resolve(v) : UI.api('video_create', { title: defaultTitle(), status: 'recorded' }).then(function (r) { return r.video; }))
               .then(function (vv) { return UI.api('take_add', vv.id, meta); }).then(function () { return rr.settled(info.key); });
           }).then(function () { UI.toast('Take saved', 'ok'); rr.release(); }, function (e) {
@@ -566,7 +651,7 @@
         } else {
           var rs = R;
           if (state === 'review' && review && review.kept) {  // left without choosing: keep it rather than lose it
-            var info2 = review, meta2 = Object.assign({}, info2, { label: 'Take (unreviewed)' }); delete meta2.mainBlob; delete meta2.camBlob;
+            var info2 = review, meta2 = Object.assign({}, info2, { label: 'Take (unreviewed)' }); delete meta2.runs; delete meta2.mainBlob; delete meta2.camBlob;
             ensureVideo().then(function (vv) { return UI.api('take_add', vv.id, meta2); }).then(function () { rs.settled(info2.key); UI.toast('The take you didn\'t review was kept', 'ok'); }, function () { rs.release(); UI.toast('The take is safe on this computer. Open the Studio to add it to a video.', 'error'); });
             rs.release(true); R = null; VB.rec = null;
           }
@@ -581,7 +666,7 @@
 /* ===== video (was web/pages/video.html): video (#video/<id>[/takes|script|publish|thumbnail]): one video's home. A player for the current edit, the details (app, format, status pipeline, publish date, YouTube link), and tabs: takes, script writer (templates, hook lab, release notes -> script, prompts for any AI, versions, script check-up, a Short from it), publish kit (titles, description with chapters, tags, captions, checklist, direct YouTube upload), thumbnail maker. */
 (function () {
   var esc = UI.esc;
-  var TABS = [['takes', 'Takes', 'film'], ['script', 'Script', 'scroll'], ['publish', 'Publish kit', 'rocket'], ['thumbnail', 'Thumbnail', 'image']];
+  var TABS = [['takes', 'Takes', 'film'], ['script', 'Script', 'scroll'], ['publish', 'Publish kit', 'rocket'], ['thumbnail', 'Thumbnail', 'image'], ['after', 'Page & updates', 'external']];
   var MODE = { screen_cam: 'Screen + camera', screen: 'Screen', cam: 'Camera', file: 'Imported' };
 
   /* A classic player bar under a canvas Player. -> {el, update(o)} */
@@ -633,6 +718,7 @@
         return Promise.all(r.takes.map(function (t) { return VB.takeHere(t).then(function (h) { here[t.id] = h; }); }));
       }).then(draw);
     }
+    var PP = { view: view, q: q, id: id, video: function () { return D.video; }, takes: function () { return D.takes; }, product: product, edit: editNow, plan: planNow, player: function () { return player; }, patch: patch, readPub: readPub, dead: function () { return dead; } };
     function editNow() { return VB.starterEdit(D.video, D.takes, D.product, D.handle); }
     function draw() {
       var v = D.video, st = VB.STATUSES.map(function (s) { return s.key; }).indexOf(v.status);
@@ -654,7 +740,7 @@
         '<nav class="ui-tabs">' + TABS.map(function (t) { return '<a href="#video/' + esc(id) + '/' + t[0] + '" class="' + (t[0] === tab ? 'on' : '') + '">' + UI.icon(t[2]) + t[1] +
           (t[0] === 'takes' ? ' <span class="count">' + D.takes.length + '</span>' : '') + '</a>'; }).join('') + '</nav><div data-body></div></div>';
       setupPlayer();
-      ({ takes: drawTakes, script: drawScript, publish: drawPublish, thumbnail: drawThumb })[tab]();
+      ({ takes: drawTakes, script: drawScript, publish: drawPublish, thumbnail: drawThumb, after: function () { VB.afterPane(PP); } })[tab]();
     }
     function setupPlayer() {
       if (player) player.destroy();
@@ -831,7 +917,7 @@
     }
 
     /* ---------------- publish kit */
-    function chaptersNow() { return VB.chapters(VB.plan(editNow(), D.takes, null)); }
+    function chaptersNow() { return VB.chaptersOf(D.video, planNow()); }
     function drawPublish() {
       var b = q('[data-body]'), v = D.video, pub = v.publish || {}, vert = VB.isVertical(v.kind);
       var empty = !pub.title && !pub.description;
@@ -839,14 +925,14 @@
         '<div class="ui-row"><button class="ui-btn primary" data-gen>' + UI.icon('wand') + (empty ? 'Write my publish kit' : 'Write it again') + '</button>' +
         '<span class="small muted">From ' + (product() ? esc(product().name) + '\'s details, ' : '') + 'the video and its chapters. Edit anything after.</span></div>' +
         field('title', 'Title', 'input', 100) + '<div class="vd-titles" data-titles>' + (pub.titles || []).map(function (t) { return '<button data-pick="' + esc(t) + '">' + esc(t) + '</button>'; }).join('') + '</div>' +
-        field('description', 'Description', 'desc', 5000) + field('tags', 'Tags (comma separated)', 'input', 500) + field('hashtags', 'Hashtags', 'input', 300) +
+        field('description', 'Description', 'desc', 5000) + '<section class="nd-vbchap" data-chapters></section>' + field('tags', 'Tags (comma separated)', 'input', 500) + field('hashtags', 'Hashtags', 'input', 300) +
         field('pinned', 'Pinned comment', 'area', 1000) + field(vert ? 'caption' : 'caption', vert ? 'Caption for Shorts / Reels / TikTok' : 'Caption for a Short or social post', 'area', 2200) +
         '</div><div class="ui-stack"><div class="ui-card vd-yt" style="padding:16px" data-ytcard></div><div class="ui-card" style="padding:16px"><h3 style="font-size:1rem">Upload checklist</h3><div class="vd-check" data-check></div></div>' +
         '<div class="ui-card" style="padding:16px"><h3 style="font-size:1rem">Published?</h3><label class="ui-field"><span>Link to the video</span><input type="url" data-yt placeholder="https://youtu.be/…" value="' + esc(v.youtube_url) + '"></label>' +
         '<div class="ui-row" style="margin-top:10px">' + (v.status === 'published' ? '<span class="ui-badge good">' + UI.icon('check') + 'Published ' + esc(UI.ago(v.published_at)) + '</span><button class="ui-btn sm ghost" data-unpub>Undo</button>'
           : '<button class="ui-btn primary" data-pub>' + UI.icon('tv') + 'Mark as published</button>') + '</div>' +
         '<p class="small muted" style="margin:10px 0 0">Uploaded somewhere else (YouTube Studio, Instagram, TikTok)? Paste the link and mark it published to keep your streak.</p></div></div></div>';
-      checklist(); ytCard();
+      checklist(); ytCard(); VB.chaptersCard(PP);
       function field(k, label, type, max) {
         var val = pub[k] || '', inner = type === 'input' ? '<input type="text" data-pk="' + k + '" value="' + esc(val) + '" maxlength="' + max + '">'
           : '<textarea data-pk="' + k + '" class="' + (type === 'desc' ? 'desc' : '') + '" maxlength="' + max + '" rows="' + (type === 'desc' ? 14 : 3) + '">' + esc(val) + '</textarea>';
@@ -906,7 +992,7 @@
         if (!d.text) return null;
         var c = document.createElement('canvas'); c.width = 1280; c.height = 720;
         var tk = D.takes.filter(function (t) { return t.id === d.take; })[0];
-        return (tk ? VB.grabFrame(tk, d.t).catch(function () { return null; }) : Promise.resolve(null)).then(function (fr) {
+        return (tk ? VB.grabFrame(tk, d.t, D.video.edit).catch(function () { return null; }) : Promise.resolve(null)).then(function (fr) {
           VB.drawThumb(c.getContext('2d'), 1280, 720, d, fr, product());
           return new Promise(function (res) { c.toBlob(res, 'image/jpeg', 0.9); });
         });
@@ -1048,7 +1134,7 @@
     function grab(d) {
       var tk = D.takes.filter(function (t) { return t.id === d.take; })[0], tok = ++frameTok;
       if (!tk) { frames = null; return Promise.resolve(); }
-      return VB.grabFrame(tk, d.t).then(function (f) { if (tok === frameTok) frames = f; }, function () { frames = null; });
+      return VB.grabFrame(tk, d.t, D.video.edit).then(function (f) { if (tok === frameTok) frames = f; }, function () { frames = null; });
     }
     function renderThumb() {
       var c = q('[data-tc]'); if (!c) return;
@@ -1084,6 +1170,7 @@
             (r.free_keys || []).forEach(function (k) { VB.vault.dropTake(k); });
             D.takes = D.takes.filter(function (x) { return x.id !== tk3.id; });
             if (D.video.edit && D.video.edit.scenes) {
+              D.video.edit.hides = (D.video.edit.hides || []).filter(function (h) { return h.take !== tk3.id; });
               D.video.edit.scenes = D.video.edit.scenes.filter(function (s) { return s.take !== tk3.id; });
               patch({ edit: D.video.edit }, true);
             }
@@ -1221,7 +1308,7 @@
   UI.page('edit', { title: 'Editor', auth: 'user' }, function (view, ctx) {
     var id = ctx.args[0], D = null, E = null, plan = null, srcs = {}, player = null, bar = null, sel = 0, tab = 'scene', dead = false;
     var hist = [], fut = [], dirty = false, saving = false, envs = {}, trackSel = null, cutSel = null, zoomSel = -1, music = null, fileMusic = null;
-    var asr = null, wsel = null, lastNow = -1, presets = [], frameSel = -1, retakes = null, finding = null, pay = { gate: false, unlocked: true }, layers = null;
+    var asr = null, wsel = null, lastNow = -1, presets = [], frameSel = -1, ptSel = 0, finding = null, pay = { gate: false, unlocked: true }, layers = null;
     /* Platform check + safe zones (2026-11-20): where Shorts / Reels / TikTok draw their buttons over a 9:16 video
        (approximate, from the platforms' 2025-26 layouts), drawn over the preview only, never into the export.
        Rects are [x, y, w, h, label] as parts of the frame. Length limits in seconds. */
@@ -1272,6 +1359,8 @@
     function takeById(tid) { return D.takes.filter(function (t) { return t.id === tid; })[0]; }
     function scene() { return E ? E.scenes[sel] : null; }   // (null while the page still loads)
     function snap() { return JSON.stringify(E); }
+    var X = VB.editPanes({ view: view, q: q, id: id, D: function () { return D; }, E: function () { return E; }, plan: function () { return plan; }, player: function () { return player; }, scene: scene, sel: function () { return sel; }, take: takeById, srcs: srcs, envs: envs,
+      change: change, drawPane: drawPane, seekSrc: seekSrc, playheadSrc: playheadSrc, tab: function (k) { tab = k; }, dead: function () { return dead; } });   // hide, say again, clean up (vb-panes.js)
 
     /* ---------------- load */
     function load() {
@@ -1308,11 +1397,11 @@
         '<div class="ed-tl"><div class="ed-tools"><button class="ui-btn sm" data-addtake>' + UI.icon('film') + '<span class="lbl">Add take</span></button>' +
           '<button class="ui-btn sm" data-addcard>' + UI.icon('text') + '<span class="lbl">Title card</span></button><span class="sep"></span>' +
           '<button class="ui-btn sm" data-split title="Split the scene at the playhead (S)">' + UI.icon('split') + '<span class="lbl">Split</span></button>' +
-          '<button class="ui-btn sm" data-pauses title="Cut the quiet parts of this take">' + UI.icon('scissors') + '<span class="lbl">Remove pauses</span></button>' +
+          '<button class="ui-btn sm" data-clean title="Finds pauses, fillers and lines you said again">' + UI.icon('scissors') + '<span class="lbl">Clean up</span></button>' +
           '<button class="ui-btn sm" data-find title="Zooms where something happens on the screen">' + UI.icon('wand') + '<span class="lbl">Find the action</span></button>' +
           '<button class="ui-btn sm" data-zoomhere>' + UI.icon('zoom') + '<span class="lbl">Zoom here</span></button>' +
           '<button class="ui-btn sm" data-shothere title="Turn the screen in space for ' + VB.SHOT_LEN + ' seconds">' + UI.icon('cube') + '<span class="lbl">3D shot</span></button>' +
-          '<button class="ui-btn sm" data-texthere>' + UI.icon('plus') + '<span class="lbl">Text here</span></button>' +
+          '<button class="ui-btn sm" data-hidehere title="Cover an email, a key or a name in the whole recording">' + UI.icon('lock') + '<span class="lbl">Hide data</span></button>' +
           '<span class="ui-spacer"></span><span class="small muted" data-total></span></div>' +
           '<div class="ed-strip" data-strip></div><div class="ed-track-wrap" data-trackwrap></div></div></div>';
       var cv = q('[data-cv]');
@@ -1554,7 +1643,8 @@
               (manual ? '<button class="ui-btn ghost sm" data-zdel aria-label="Delete zoom">' + UI.icon('trash') + '</button>' : '<button class="ui-btn ghost sm" data-zgo>' + UI.icon('play') + '</button>') + '</div>' +
               (manual && zi === zoomSel ? '<label class="ui-field"><span>Zoom ' + z.z.toFixed(1) + '×</span><input type="range" min="1.2" max="3" step="0.1" data-zz value="' + z.z + '"></label>' +
                 '<div class="ed-2"><label class="ui-field"><span>From</span><input type="number" step="0.1" data-zs value="' + z.s + '"></label><label class="ui-field"><span>To</span><input type="number" step="0.1" data-ze value="' + z.e + '"></label></div>' +
-                '<div class="ed-focus" data-focus><canvas width="320" height="180"></canvas><b></b><i></i></div><p class="small muted" style="margin:0">Click the picture to choose where to zoom.</p>' : '') + '</div>';
+                (z.pts.length > 1 ? '<div class="nd-vbpts">' + z.pts.map(function (p, k) { return '<span><button data-zpt="' + k + '" aria-pressed="' + (k === Math.min(ptSel, z.pts.length - 1)) + '">' + VB.fmtTime(p[0], true) + '</button><button data-zptdel="' + k + '" aria-label="Don\'t go to the place at ' + VB.fmtTime(p[0], true) + '">✕</button></span>'; }).join('') + '</div>' : '') +
+                '<div class="ed-focus" data-focus><canvas width="320" height="180"></canvas><b></b><i></i></div><p class="small muted" style="margin:0">Click the picture to choose where ' + (z.pts.length > 1 ? 'this place is.' : 'to zoom.') + '</p><button class="ui-btn sm" data-zptadd>' + UI.icon('plus') + 'Move on to another place at the playhead</button>' : '') + '</div>';
           }).join('') +
           '<div class="ui-row" style="margin-top:8px">' + (manual ? '<button class="ui-btn sm" data-zauto>' + (t.clicks.length && E.zoom.auto ? 'Back to click zooms' : 'Remove all zooms') + '</button>' : (zs.length ? '<button class="ui-btn sm" data-zmanual>' + UI.icon('edit') + 'Adjust them</button>' : '')) +
           '<button class="ui-btn sm" data-zoomhere>' + UI.icon('zoom') + 'Add zoom at playhead</button></div>' + findBox() + '</div>' + shotBox(s) : '') +
@@ -1564,7 +1654,7 @@
     var FREE_FIND = 120;
     function findBox() {
       if (finding && finding.sid === scene().id) return '<div class="ed-find"><b>Looking for the action</b><div class="ed-prog"><i data-findp style="width:' + (finding.f * 100).toFixed(1) + '%"></i></div><div class="ui-row between"><span class="small muted" data-findt>Watching the take on this computer</span><button class="ui-btn sm" data-findstop>Stop</button></div></div>';
-      return '<div class="ed-find"><button class="ui-btn sm primary" data-find>' + UI.icon('wand') + 'Find the action</button><p class="small muted" style="margin:0">Watches the picture and zooms where you type, open or press something. Works without the extension, for any window and for imported videos.</p></div>';
+      return '<div class="ed-find"><button class="ui-btn sm primary" data-find>' + UI.icon('wand') + 'Find the action</button><p class="small muted" style="margin:0">Zooms where you type, open or press something, and follows your pointer. Works without the extension, for any window and for imported videos.</p></div>';
     }
     async function findAction() {
       var s = scene(), t = s && s.type === 'take' && takeById(s.take), src = t && srcs[t.id];
@@ -1575,7 +1665,7 @@
       player.pause();
       var job = finding = { sid: s.id, f: 0, signal: { aborted: false } }; tab = 'scene'; drawPane();
       try {
-        var r = await VB.findAction(src, { from: s['in'], to: s.out, level: E.zoom.level, lead: E.zoom.lead, hold: E.zoom.hold, signal: job.signal, onProgress: function (f) { job.f = f; var p = q('[data-findp]'); if (p) p.style.width = (f * 100).toFixed(1) + '%'; } });
+        var r = await VB.findAction(src, { clicks: t.clicks, from: s['in'], to: s.out, level: E.zoom.level, lead: E.zoom.lead, hold: E.zoom.hold, signal: job.signal, onProgress: function (f) { job.f = f; var p = q('[data-findp]'); if (p) p.style.width = (f * 100).toFixed(1) + '%'; } });
         finding = null; if (dead) return;
         var now = E.scenes.filter(function (x) { return x.id === job.sid; })[0];
         if (!now) return;
@@ -1622,7 +1712,7 @@
       var h = VB.hookCheck(plan, quietStart), FIX = { card: 'Move the card after the first take', trim: 'Start where you talk', greet: 'Cut the greeting', words: 'Show the words', captions: 'Turn captions on', title: 'Add a line of text' };
       return '<div class="ed-plat"><h4>The first 3 seconds</h4>' + (h.said ? '<blockquote class="ed-hook">' + esc(h.said) + '</blockquote>' : '<p class="small muted" style="margin:0">' + (h.known ? 'No words are said in the first 3 seconds.' : 'Write captions in the Words tab to check what you say first.') + '</p>') +
         '<ul class="ed-pcheck">' + h.items.map(function (it) { return '<li class="' + it[0] + '"><span>' + esc(it[1]) + '</span>' + (it[2] ? '<button class="ui-btn sm" data-hook="' + it[2] + '">' + FIX[it[2]] + '</button>' : '') + '</li>'; }).join('') + '</ul>' +
-        '<div class="ui-row"><button class="ui-btn sm" data-hookplay>' + UI.icon('play') + 'Play the first 3 seconds</button></div></div>' + platformBox();
+        '<div class="ui-row"><button class="ui-btn sm" data-hookplay>' + UI.icon('play') + 'Play the first 3 seconds</button></div></div>' + X.check() + platformBox();
     }
     function fixHook(k) {
       var i0 = plan.scenes.length ? plan.scenes[0].i : 0, w = VB.firstWord(plan);
@@ -1656,10 +1746,10 @@
         var c = f.querySelector('canvas'), g = c.getContext('2d');
         g.fillStyle = '#222'; g.fillRect(0, 0, 320, 180);
         if (src && !src.missing) {
-          if (src.kind === 'sample') { src.frame((z.s + z.e) / 2); }
+          if (src.kind === 'sample') { src.frame(z.pts.length > 1 ? z.pts[Math.min(ptSel, z.pts.length - 1)][0] : (z.s + z.e) / 2); }
           try { var img = src.main.img, k = Math.min(320 / src.main.w, 180 / src.main.h); g.drawImage(img, (320 - src.main.w * k) / 2, (180 - src.main.h * k) / 2, src.main.w * k, src.main.h * k); } catch (e) { /* not ready */ }
         }
-        var p = z.pts[0], dot = f.querySelector('i'), box = f.querySelector('b');
+        var p = z.pts[Math.min(ptSel, z.pts.length - 1)], dot = f.querySelector('i'), box = f.querySelector('b');
         dot.style.left = (p[1] * 100) + '%'; dot.style.top = (p[2] * 100) + '%';
         var w = 100 / z.z, h = 100 / z.z;
         box.style.width = w + '%'; box.style.height = h + '%';
@@ -1693,7 +1783,7 @@
       var s = scene();
       if (!s || s.type !== 'take') return '<p class="ed-empty">Text goes on takes. Select a take in the strip (title cards have their own text in the Scene tab).</p>';
       var list = s.texts || [], boxes = s.boxes || [], tk = takeById(s.take) || {};
-      var boxHtml = '<div><h4>Hide or highlight a spot</h4>' + chips('newbox', BOX_KINDS, '') + '<p class="small muted" style="margin:6px 0 0">Blur passwords, emails and API keys before you publish. A spotlight dims everything else; a red box points at a button.</p></div>' +
+      var boxHtml = X.hide() + '<div><h4>Point at a spot</h4>' + chips('newbox', BOX_KINDS.slice(1), '') + '<p class="small muted" style="margin:6px 0 0">A spotlight dims everything else; a red box points at a button.</p></div>' +
         boxes.map(function (bx, i) {
           var src = srcs[s.take], ar = src && src.main ? src.main.w / src.main.h : 16 / 9;
           return '<div class="ed-txt" data-bi="' + i + '"><div class="ui-row between"><b class="small">' + esc(BOX_KINDS.filter(function (k) { return k[0] === bx.kind; })[0][1]) + ' · ' + VB.fmtTime(bx.s, true) + '–' + VB.fmtTime(bx.e, true) + '</b>' +
@@ -1906,6 +1996,7 @@
     function wordState(s, w) {
       var mid = (w[0] + w[1]) / 2;
       if (mid < s['in'] || mid > s.out) return 'cut';
+      if ((s.fixes || []).some(function (f) { return mid > f.a && mid < f.b; })) return 'cut';
       return (s.cuts || []).some(function (c) { return mid >= c[0] && mid <= c[1]; }) ? 'cut' : '';
     }
     function paneWords() {
@@ -1927,51 +2018,30 @@
           '<div class="ui-row"><button class="ui-btn primary sm" data-asr' + (src && src.missing ? ' disabled' : '') + '>' + UI.icon('text') + 'Write captions</button>' +
           (D.video.script && !t.sample ? '<button class="ui-btn sm" data-align title="Quick and approximate: spreads your script over the parts where you speak">Use my script instead</button>' : '') + '</div>' +
           (t.sample ? '' : '<p class="small muted" style="margin:0">The first time, your browser downloads the speech model (once, from Hugging Face). Your recording never leaves this computer.</p>') +
-          (oopsCount(t) ? '<p class="small" style="margin:0">↺ ' + UI.plural(oopsCount(t), 'oops mark') + ' in this take. Write captions, then <b>Find retakes</b> cuts those flubs for you.</p>' : '') + '</div>';
+          (oopsCount(t) ? '<p class="small" style="margin:0">↺ ' + UI.plural(oopsCount(t), 'oops mark') + ' in this take. Write captions, then <b>Clean up</b> cuts those flubs for you.</p>' : '') + '</div>' + X.clean(s, t, ws);
       }
-      var fillers = VB.fillerCuts(ws, s['in'], s.out).filter(function (cu) { return !(s.cuts || []).some(function (x) { return cu[0] >= x[0] - 0.01 && cu[1] <= x[1] + 0.01; }); }).length;
       var html = '', prevEnd = null;
       ws.forEach(function (w, i) {
         if (prevEnd != null && w[0] - prevEnd > 1.3) html += '<br><br>';
         var cls = [wordState(s, w), VB.isFiller(w[2]) ? 'fill' : '', wsel && i >= wsel.a && i <= wsel.b ? 'sel' : ''].filter(Boolean).join(' ');
+        (s.fixes || []).forEach(function (f) { var m = (w[0] + w[1]) / 2, p = ws[i - 1]; if (m > f.a && m < f.b && !(p && (p[0] + p[1]) / 2 > f.a)) html += '<mark class="nd-vbnew">' + esc(f.text) + '</mark> '; });
         html += '<span data-w="' + i + '"' + (cls ? ' class="' + cls + '"' : '') + '>' + esc(w[2]) + '</span> ';
         prevEnd = w[1];
       });
       return caps + '<div><div class="ui-row between"><h4 style="margin:0">Words in “' + esc(t.label) + '”</h4><span class="small muted">' + UI.plural(ws.length, 'word') + (t.words.src === 'script' ? ' · from the script' : '') + '</span></div>' +
         '<div class="ed-words" data-words style="margin-top:6px">' + html + '</div>' +
         '<div class="ed-wbar" data-wbar style="margin-top:6px">' + wbar(ws) + '</div>' +
-        '<div class="ui-row" style="margin-top:6px"><button class="ui-btn sm" data-fillers' + (fillers ? '' : ' disabled') + '>' + UI.icon('scissors') + 'Remove filler words' + (fillers ? ' (' + fillers + ')' : '') + '</button>' +
-          '<button class="ui-btn sm" data-retakes title="Finds lines you said more than once and keeps the last try' + (oopsCount(t) ? ', plus your oops marks' : '') + '">' + UI.icon('refresh') + 'Find retakes' + (oopsCount(t) ? ' (↺ ' + oopsCount(t) + ')' : '') + '</button>' +
+        '<div class="ui-row" style="margin-top:6px">' +
           '<button class="ui-btn sm" data-srt title="Subtitles for YouTube (matches this edit)">' + UI.icon('download') + '.srt</button>' +
           '<button class="ui-btn sm ghost" data-asr>' + UI.icon('undo') + 'Write again</button><button class="ui-btn sm ghost danger" data-wdel aria-label="Delete the words">' + UI.icon('trash') + '</button></div>' +
-        retakeList(s, t, ws) + '</div>';
+        X.lines(s) + X.clean(s, t, ws) + '</div>';
     }
-    /* Retake finder (VB.findRetakes in vb-words.js): a list to tick, then one cut per retake (undo/restore like any cut). */
     function oopsCount(t) { return ((t && t.markers) || []).filter(function (m) { return m[1] === 'oops'; }).length; }
-    function retakeList(s, t, ws) {
-      if (!retakes || retakes.key !== t.id + ':' + sel) return '';
-      var items = retakes.items.filter(function (f) { return ws.slice(f.a, f.b + 1).some(function (w) { return !wordState(s, w); }); });
-      retakes.view = items;
-      var head = '<div class="ui-row between"><h4 style="margin:0">Retakes' + (items.length ? ' (' + items.length + ')' : '') + '</h4><button class="ui-btn sm ghost" data-rtclose aria-label="Close the retake list">✕</button></div>';
-      if (!items.length) {
-        return '<div class="ed-rt" data-rtbox>' + head + '<p class="small muted" style="margin:0">' + (retakes.items.length ? 'All retakes in this take are cut.' : 'No repeated lines found in this take.') +
-          ' Tip: when you flub a line while recording, press <span class="vb-kbd">O</span> and say it again; this finder then cuts the flub for you.</p></div>';
-      }
-      function words(i, j) { return ws.slice(i, j + 1).map(function (w) { return w[2]; }).join(' '); }
-      return '<div class="ed-rt" data-rtbox>' + head + '<p class="small muted" style="margin:0">Each line you said again: the earlier tries are ticked to cut, the last try stays. Play one to check it.</p>' +
-        items.map(function (f, i) {
-          var cut = words(f.a, f.b), kept = words(f.kept, Math.min(ws.length - 1, f.kept + 7));
-          return '<div class="ed-rtrow"><label class="ui-check"><input type="checkbox" data-rt="' + i + '" checked><span><s>' + esc(cut.length > 120 ? cut.slice(0, 118) + '…' : cut) + '</s>' +
-            '<small>' + (f.why === 'oops' ? '↺ oops mark' : UI.plural(f.n + 1, 'try', 'tries')) + ' · ' + VB.fmtTime(ws[f.a][0]) + ' · keeps “' + esc(kept) + '…”</small></span></label>' +
-            '<button class="ui-btn sm ghost" data-rtplay="' + i + '" aria-label="Play this retake">' + UI.icon('play') + '</button></div>';
-        }).join('') +
-        '<div class="ui-row"><button class="ui-btn sm primary" data-rtcut>' + UI.icon('scissors') + 'Cut ticked</button><span class="small muted">Ctrl+Z undoes it; click a cut on the track to restore it.</span></div></div>';
-    }
     function wbar(ws) {
       if (!wsel) return '<span class="small muted">Click a word to jump there. Shift-click another to select the words between, then cut them (or press Delete).</span>';
       var n = wsel.b - wsel.a + 1;
       return '<b>' + UI.plural(n, 'word') + ' selected</b><button class="ui-btn sm primary" data-wcut>' + UI.icon('scissors') + 'Cut</button><button class="ui-btn sm" data-wkeep>' + UI.icon('undo') + 'Restore</button>' +
-        '<button class="ui-btn sm" data-wfix>' + UI.icon('edit') + 'Fix the words</button><button class="ui-btn sm ghost" data-wclear aria-label="Clear the selection">✕</button>';
+        '<button class="ui-btn sm" data-wsay>' + UI.icon('mic') + 'Say it again</button><button class="ui-btn sm" data-wfix>' + UI.icon('edit') + 'Fix the words</button><button class="ui-btn sm ghost" data-wclear aria-label="Clear the selection">✕</button>';
     }
     function wordsNow() {
       if (tab !== 'words') return;
@@ -2119,13 +2189,14 @@
     }
     function split() {
       var s = scene(); if (!s || s.type !== 'take') { UI.toast('Select a take to split.'); return; }
-      var t = playheadSrc();
+      var t = playheadSrc(); (s.fixes || []).forEach(function (f) { if (t > f.a && t < f.b) t = f.b; });   // never through a new line
       if (t <= s['in'] + 0.3 || t >= s.out - 0.3) { UI.toast('Move the playhead inside this take first.'); return; }
       change(function () {
         var b = JSON.parse(JSON.stringify(s)); b.id = VB.sceneId();
         s.out = +t.toFixed(2); b['in'] = +t.toFixed(2);
         s.cuts = (s.cuts || []).filter(function (c) { return c[0] < t; }).map(function (c) { return [c[0], Math.min(c[1], t)]; });
         b.cuts = (b.cuts || []).filter(function (c) { return c[1] > t; }).map(function (c) { return [Math.max(c[0], t), c[1]]; });
+        s.fixes = (s.fixes || []).filter(function (f) { return (f.a + f.b) / 2 < t; }); b.fixes = (b.fixes || []).filter(function (f) { return (f.a + f.b) / 2 >= t; });
         s.shots = (s.shots || []).filter(function (x) { return x.s < t - 0.5; }); b.shots = (b.shots || []).filter(function (x) { return x.s >= t - 0.5; });
         s.texts = (s.texts || []).filter(function (x) { return x.s < t; }); b.texts = (b.texts || []).filter(function (x) { return x.s >= t; });
         E.scenes.splice(sel + 1, 0, b);
@@ -2144,6 +2215,7 @@
       var m = UI.modal('<h2>Export video</h2><div data-x1><p class="muted">' + VB.fmtTime(plan.outDur) + ' · ' + E.aspect + ' · ' + (mp4 ? 'MP4 (plays everywhere, uploads to YouTube and Instagram)' : 'WebM (YouTube accepts it; convert for Instagram)') + '</p>' +
         '<div class="ui-field"><span>Quality</span><div class="ui-seg">' + [['1080', '1080p'], ['720', '720p (faster upload)']].concat(d4 ? [['4k', '4K' + tag]] : []).map(function (o) { return '<button data-q="' + o[0] + '" class="' + (Q === o[0] ? 'on' : '') + '" aria-pressed="' + (Q === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div></div>' +
         '<label class="ui-check ed-both"><input type="checkbox" data-both><span>Also make ' + other + tag + '<small>Same cuts, zooms, shots and captions. Your edit stays as it is.</small></span></label>' +
+        (VB.toCheck(E).length ? '<div class="ed-xhook"><span>' + UI.plural(VB.toCheck(E).length, 'place') + ' where a cover lost its target. The whole area is covered there, look before you publish.</span><button class="ui-btn sm" data-xhook>Check now</button></div>' : '') +
         (hook.length ? '<div class="ed-xhook"><span>' + esc(hook[0][1]) + '</span><button class="ui-btn sm" data-xhook>Look at the first 3 seconds</button></div>' : '') +
         '<p class="small muted">' + (exact ? 'Made picture by picture on this computer, so nothing is skipped and the sound stays in step. You can use other tabs meanwhile, but keep this one open.'
           : 'Made right here in your browser, in real time: it takes about ' + VB.fmtTime(plan.outDur) + '. Keep this tab open and in front.') + '</p>' +
@@ -2219,10 +2291,11 @@
           (fail ? '<p class="ui-hint">' + (fail.cancelled ? 'You stopped before the second version was made.' : 'The second version didn\'t work: ' + esc(fail.message)) + '</p>' : '') +
           '<p style="margin:12px 0">' + (done.length > 1 ? 'Both are' : 'It\'s') + ' in your Downloads.</p>' +
           '<div class="ui-row"><a class="ui-btn primary" href="#video/' + esc(id) + '/publish">' + UI.icon('upload') + 'Publish kit + upload to YouTube</a>' +
-          '<a class="ui-btn" href="#video/' + esc(id) + '/thumbnail">' + UI.icon('image') + 'Make the thumbnail</a>' + (hasWords ? '<button class="ui-btn" data-srtx>' + UI.icon('download') + 'Captions (.srt)</button>' : '') + '</div>';
+          '<a class="ui-btn" href="#video/' + esc(id) + '/thumbnail">' + UI.icon('image') + 'Make the thumbnail</a>' + (hasWords ? '<button class="ui-btn" data-srtx>' + UI.icon('download') + 'Captions (.srt)</button>' : '') + '<button class="ui-btn" data-reel>' + UI.icon('phone') + 'Send to Reelstuber</button></div>';
         x3.addEventListener('click', function (e) {
           var b = e.target.closest('[data-again]'); if (b) { var o = done[+b.getAttribute('data-again')]; VB.download(o.blob, o.name); }
           if (e.target.closest('[data-srtx]')) downloadSrt();
+          if (e.target.closest('[data-reel]')) VB.toReelstuber({ video: D.video, plan: plan, file: done[0], chapters: VB.chaptersOf(D.video, plan), handle: D.handle });
         });
       }
     }
@@ -2353,21 +2426,11 @@
       if ((b = t.closest('[data-tab]'))) { tab = b.getAttribute('data-tab'); drawPane(); return; }
       if (t.closest('[data-undo]')) { undo(); return; }
       if (t.closest('[data-redo]')) { redo(); return; }
-      if (onLookClick(e, t) || onFrameClick(e, t)) return;
+      if (X.click(t) || onLookClick(e, t) || onFrameClick(e, t)) return;
       if (t.closest('[data-export]')) { exportDialog(); return; }
       if ((b = t.closest('[data-addtake]'))) { addTakeMenu(b); return; }
       if (t.closest('[data-addcard]')) { var p = D.product || {}; change(function () { E.scenes.splice(sel + 1, 0, VB.cardScene(p.name ? 'app' : 'classic', 'New section', '', p.color, p.emoji)); sel++; }); tab = 'scene'; drawPane(); return; }
       if (t.closest('[data-split]')) { split(); return; }
-      if (t.closest('[data-pauses]')) {
-        var before = snap(), si = sel;
-        removePauses(si).then(function (n) {
-          if (n < 0) { UI.toast('This take has no sound to find pauses in.'); return; }
-          var after = snap(); if (after === before) { UI.toast('No long pauses found.'); return; }
-          E = JSON.parse(before); change(function () { E = JSON.parse(after); });
-          UI.toast('Removed ' + UI.plural(n, 'pause'), 'ok');
-        });
-        return;
-      }
       if (t.closest('[data-pausesall]')) {
         var b4 = snap(), jobs = E.scenes.map(function (s, i) { return s.type === 'take' ? removePauses(i) : Promise.resolve(0); });
         Promise.all(jobs).then(function (r) {
@@ -2386,9 +2449,15 @@
       if ((b = t.closest('[data-hook]'))) { fixHook(b.getAttribute('data-hook')); return; }
       if (t.closest('[data-hookplay]')) { player.seek(0).then(function () { player.play(); setTimeout(function () { if (!dead && player.playing && player.o < 4) player.pause(); }, 3000); }); return; }
       if ((b = t.closest('[data-view]'))) { setView(b.getAttribute('data-view')); return; }
-      if ((b = t.closest('[data-zgoto]'))) { var zo = +b.closest('[data-zi]').getAttribute('data-zi'), zg = sceneZooms(sel)[zo]; zoomSel = zoomSel === zo ? -1 : zo; seekSrc((zg.s + zg.e) / 2); drawPane(); drawTrack(); return; }
+      if ((b = t.closest('[data-zgoto]'))) { var zo = +b.closest('[data-zi]').getAttribute('data-zi'), zg = sceneZooms(sel)[zo]; zoomSel = zoomSel === zo ? -1 : zo; ptSel = 0; seekSrc((zg.s + zg.e) / 2); drawPane(); drawTrack(); return; }
+      if ((b = t.closest('[data-zpt]'))) { ptSel = +b.getAttribute('data-zpt'); var zp = scene().zooms[zoomSel]; seekSrc(zp.pts[ptSel][0] + 0.05); setTimeout(function () { if (!dead) drawPane(); }, 120); return; }
+      if ((b = t.closest('[data-zptdel]'))) { var kd = +b.getAttribute('data-zptdel'); ptSel = 0; change(function () { scene().zooms[zoomSel].pts.splice(kd, 1); }); return; }
+      if (t.closest('[data-zptadd]')) {
+        var za = scene().zooms[zoomSel], ta = playheadSrc(); if (ta <= za.s + 0.2 || ta >= za.e) { UI.toast('Move the playhead inside this zoom first.'); return; }
+        change(function () { var l = za.pts[Math.min(ptSel, za.pts.length - 1)]; za.pts.push([+ta.toFixed(2), l[1], l[2]]); za.pts.sort(function (x, y) { return x[0] - y[0]; }); ptSel = za.pts.findIndex(function (p) { return Math.abs(p[0] - ta) < 0.011; }); }); return;
+      }
       if (t.closest('[data-zoomhere]')) { addZoomAt(trackSel ? trackSel.a + 0.3 : playheadSrc()); return; }
-      if (t.closest('[data-texthere]')) { addTextAt('callout'); return; }
+      if (t.closest('[data-hidehere]')) { tab = 'text'; drawPane(); X.select(); return; }
       if ((b = t.closest('[data-w]'))) {
         var wi = +b.getAttribute('data-w'), sw = scene(), wsl = VB.wordsOf(takeById(sw.take));
         if (e.shiftKey && wsel) wsel = { a: Math.min(wsel.a, wi), b: Math.max(wsel.b, wi), anchor: wsel.anchor };
@@ -2411,6 +2480,7 @@
         wsel = null; drawPane();
         return;
       }
+      if (t.closest('[data-wsay]')) { X.say(wsel); return; }
       if (t.closest('[data-wfix]')) {
         var tk6 = takeById(scene().take), wl2 = VB.wordsOf(tk6), a6 = wsel.a, b6 = wsel.b;
         var cur6 = wl2.slice(a6, b6 + 1).map(function (w) { return w[2]; }).join(' ');
@@ -2423,33 +2493,6 @@
           var all = wl2.slice(0, a6).concat(fresh, wl2.slice(b6 + 1));
           UI.busy(this, saveWords(tk6, Object.assign({}, tk6.words, { words: all }))).then(function () { m6.close(); wsel = null; rebuild(); UI.toast('Words fixed', 'ok'); });
         };
-        return;
-      }
-      if (t.closest('[data-retakes]')) {
-        var scR = scene(), tkR = takeById(scR.take);
-        retakes = { key: tkR.id + ':' + sel, items: VB.findRetakes(VB.wordsOf(tkR), tkR.markers, scR['in'], scR.out) };
-        drawPane();
-        var boxR = q('[data-rtbox]'); if (boxR && boxR.scrollIntoView) boxR.scrollIntoView({ block: 'nearest' });
-        return;
-      }
-      if (t.closest('[data-rtclose]')) { retakes = null; drawPane(); return; }
-      if ((b = t.closest('[data-rtplay]'))) {
-        var fP = retakes && retakes.view && retakes.view[+b.getAttribute('data-rtplay')], scP = scene();
-        if (fP) { seekSrc(Math.max(scP['in'], VB.wordsOf(takeById(scP.take))[fP.a][0] - 0.3)); if (!player.playing) player.play(); }
-        return;
-      }
-      if (t.closest('[data-rtcut]')) {
-        var scC = scene(), wsC = VB.wordsOf(takeById(scC.take)), picked = [];
-        view.querySelectorAll('[data-rt]').forEach(function (cb) { var f = retakes.view[+cb.getAttribute('data-rt')]; if (cb.checked && f) picked.push(VB.wordCut(wsC, f.a, f.b)); });
-        if (!picked.length) { UI.toast('Tick the retakes to cut first'); return; }
-        change(function () { scC.cuts = VB.mergeCuts((scC.cuts || []).concat(picked), scC['in'], scC.out); });
-        UI.toast('Cut ' + UI.plural(picked.length, 'retake') + '. The last try of each line stays.', 'ok');
-        return;
-      }
-      if (t.closest('[data-fillers]')) {
-        var sc3 = scene(), fc = VB.fillerCuts(VB.wordsOf(takeById(sc3.take)), sc3['in'], sc3.out);
-        change(function () { sc3.cuts = VB.mergeCuts((sc3.cuts || []).concat(fc), sc3['in'], sc3.out); });
-        UI.toast('Cut ' + UI.plural(fc.length, 'filler word'), 'ok');
         return;
       }
       if (t.closest('[data-srt]')) { downloadSrt(); return; }
@@ -2514,8 +2557,8 @@
       if ((b = t.closest('[data-focus]'))) {
         var zi2 = +b.closest('[data-zi]').getAttribute('data-zi'), r = b.getBoundingClientRect();
         var fx = clamp((e.clientX - r.left) / r.width, 0, 1), fy = clamp((e.clientY - r.top) / r.height, 0, 1);
-        change(function () { var zz = scene().zooms[zi2]; zz.pts = [[zz.s + 0.3, +fx.toFixed(3), +fy.toFixed(3)]]; }, { light: true });
-        focusThumbs(); seekSrc(scene().zooms[zi2].s + 0.9);
+        change(function () { var zz = scene().zooms[zi2], k = Math.min(ptSel, zz.pts.length - 1); zz.pts[k] = [zz.pts.length > 1 ? zz.pts[k][0] : zz.s + 0.3, +fx.toFixed(3), +fy.toFixed(3)]; }, { light: true });
+        var zn = scene().zooms[zi2]; focusThumbs(); seekSrc(zn.pts.length > 1 ? zn.pts[Math.min(ptSel, zn.pts.length - 1)][0] + 0.05 : zn.s + 0.9);
         return;
       }
       if ((b = t.closest('[data-tdel]'))) { var ti = +b.closest('[data-ti]').getAttribute('data-ti'); change(function () { scene().texts.splice(ti, 1); }); return; }
@@ -2563,6 +2606,7 @@
     });
     view.addEventListener('change', function (e) {
       var t = e.target;
+      if (X.change(t)) return;
       if (t.matches('[data-asrmodel]')) { UI.store.set('ed.asr', t.value); return; }
       if (t.matches('[data-lkf]')) { lookThumbs(); if (t.getAttribute('data-lkf') === 'crop.z') drawPane(); return; }
       if (t.matches('[data-lk]')) {
@@ -2655,12 +2699,13 @@
     window.addEventListener('resize', onResize);
     VB._editPage = { plan: function () { return plan; }, edit: function () { return E; }, player: function () { return player; }, select: selectScene, save: save,
       tab: function (k) { tab = k; drawPane(); }, takes: function () { return D.takes; }, music: function () { return music; },
-      presets: function () { return presets; }, lookCam: lookCam };
+      presets: function () { return presets; }, lookCam: lookCam, panes: X, change: change, srcs: srcs };
     return {
       ready: load(),
       destroy: function () {
         dead = true; document.removeEventListener('keydown', onKey); window.removeEventListener('resize', onResize);
         if (finding) finding.signal.aborted = true;
+        X.stop();
         if (layers) layers.close();
         if (dirty) save();
         if (safeRO) safeRO.disconnect();

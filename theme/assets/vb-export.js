@@ -66,7 +66,7 @@
         srcs[id] = src; clean.push(src.release); check();
       }
       var p2 = VB.plan(plan.edit, Object.keys(takes).map(function (k) { return takes[k]; }), srcs);
-      await VB.loadFrameFonts(); check();
+      await VB.loadFixes(p2); await VB.loadFrameFonts(); check();
       var total = Math.max(1, Math.round(p2.outDur * FPS)), dur = total / FPS, canvas = document.createElement('canvas');
       canvas.width = W; canvas.height = H;
       var g = canvas.getContext('2d', { alpha: false });
@@ -104,8 +104,8 @@
         var o = Math.min(k / FPS, p2.outDur - 0.001), L = VB.locate(p2, o);
         if (L && L.s.type === 'take') {
           var s = L.s.src;
-          if (s.want) await s.want(L.srcT);
-          else if (s.kind === 'video') await Promise.all([VB.seek(s.main.el, L.srcT), s.cam ? VB.seek(s.cam.el, L.srcT - s.offset) : null]);
+          if (s.want) await s.want(L.picT);
+          else if (s.kind === 'video') await Promise.all([VB.seek(s.main.el, L.picT), s.cam ? VB.seek(s.cam.el, L.picT - s.offset) : null]);
         }
         VB.render(g, W, H, p2, o, { product: opts.product, noCaptions: opts.noCaptions });
         var f = new VideoFrame(canvas, { timestamp: Math.round(k * 1e6 / FPS), duration: Math.round(1e6 / FPS) });
@@ -145,14 +145,16 @@
     return async function (from, to) {
       var a = Math.max(0, from - WARM), n = Math.ceil((to - a) * RATE), L = new Float32Array(n), R = new Float32Array(n);   // WARM seconds before, so filters and levels are settled at the seam
       for (var s of plan.scenes) {
-        if (s.type !== 'take' || s.sc.mute || !s.src || s.src.hasAudio === false || s.start > to || s.start + s.dur < a) continue;
+        if (s.type !== 'take' || s.sc.mute || !s.src || s.start > to || s.start + s.dur < a) continue;
         for (var seg of s.segs) {
+          if (s.src.hasAudio === false && !seg.fix) continue;
           var o0 = s.start + seg.o, x0 = Math.max(a, o0), x1 = Math.min(to, o0 + seg.len);
           if (x1 - x0 < 0.001) continue;
           var pcm;
-          if (s.speed === 1) pcm = await take(s, seg.a + (x0 - o0), seg.a + (x1 - o0));
+          if (seg.fix && s.speed === 1) { var fp = VB.fixPcm(seg.fix), f0 = Math.round((x0 - o0) * RATE), f1 = f0 + Math.round((x1 - x0) * RATE); pcm = [fp.subarray(f0, f1), fp.subarray(f0, f1)]; }
+          else if (s.speed === 1) pcm = await take(s, seg.a + (x0 - o0), seg.a + (x1 - o0));
           else {
-            if (stretched.seg !== seg) { var raw = await take(s, seg.a, seg.b); stretched = { seg: seg, pcm: stretch(raw[0], s.speed, raw) }; }
+            if (stretched.seg !== seg) { var raw = seg.fix ? [VB.fixPcm(seg.fix), VB.fixPcm(seg.fix)] : await take(s, seg.a, seg.b); stretched = { seg: seg, pcm: stretch(raw[0], s.speed, raw) }; }
             var j = Math.round((x0 - o0) * RATE), m = Math.round((x1 - x0) * RATE); pcm = [stretched.pcm[0].subarray(j, j + m), stretched.pcm[1].subarray(j, j + m)];
           }
           var at = Math.round((x0 - a) * RATE), len = Math.min(pcm[0].length, n - at), ramp = 192;   // 4 ms ramps: no click at a cut

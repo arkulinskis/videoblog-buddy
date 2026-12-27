@@ -5,6 +5,7 @@
       <nav class="ui-tabs">
         <a href="#admin/overview" anvil:name="tab_overview"><i class="ic ic-grid"></i>Overview</a>
         <a href="#admin/templates" anvil:name="tab_templates"><i class="ic ic-scroll"></i>Templates</a>
+        <a href="#admin/pages" anvil:name="tab_pages"><i class="ic ic-external"></i>Demo pages</a>
         <a href="#admin/settings" anvil:name="tab_settings"><i class="ic ic-settings"></i>Settings</a>
         <a href="#admin/feedback" anvil:name="tab_feedback"><i class="ic ic-inbox"></i>Feedback</a>
         <a href="#admin/users" anvil:name="tab_users"><i class="ic ic-users"></i>Users</a>
@@ -29,6 +30,12 @@
         </div>
         <anvil-component type="RepeatingPanel" name="templates_panel" prop:item_template="VideoBlog_Buddy.Items.TemplateRow" prop:role='["ad-tpl"]'></anvil-component>
         <div class="ui-empty" anvil:name="no_templates"><i class="ic ic-scroll"></i><h3>No templates yet</h3><p>The eight built-in templates are always there. Add your own here.</p></div>
+      </div>
+
+      <div anvil:name="pages_part">
+        <p class="muted">Public demo pages members made. The ones with reports come first. Taking one down stops its link at once, and its owner can't put it back.</p>
+        <anvil-component type="RepeatingPanel" name="pages_panel" prop:item_template="VideoBlog_Buddy.Items.DemoPageRow"></anvil-component>
+        <div class="ui-empty" anvil:name="no_pages"><i class="ic ic-external"></i><h3>No public pages yet</h3><p>They show up here as soon as a member puts one online.</p></div>
       </div>
 
       <div anvil:name="settings_part">

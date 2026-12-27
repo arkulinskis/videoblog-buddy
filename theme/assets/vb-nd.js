@@ -17,7 +17,7 @@
       out.bg.push([a, b, s.type === 'card' ? 1 : 0]);
       if (s.type !== 'take') return;
       function span(x, y, key, level) {   // seconds of the take -> the parts of it that are left after the cuts
-        s.segs.forEach(function (g) { var p = Math.max(x, g.a), q = Math.min(y, g.b); if (q > p) out[key].push([a + g.o + (p - g.a) / s.speed, a + g.o + (q - g.a) / s.speed, level || 0]); });
+        s.segs.forEach(function (g) { var p = Math.max(x, g.a), q = Math.min(y, g.b); if (q > p) out[key].push([a + g.o + (p - g.a) / g.speed, a + g.o + (q - g.a) / g.speed, level || 0]); });
       }
       var Lo = VB.layoutOf(plan, s), only = s.take.mode === 'cam' || Lo.lay === 'camfull';
       if (!only) { out.screen.push([a, b, 0]); s.zooms.forEach(function (z) { span(z.s, z.e, 'screen', 1); }); (s.sc.shots || []).forEach(function (z) { span(z.s, z.e, 'screen', 2); }); }

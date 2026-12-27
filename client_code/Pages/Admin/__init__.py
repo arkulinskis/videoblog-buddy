@@ -4,7 +4,7 @@ from anvil.js import window
 from ._anvil_designer import AdminTemplate
 from ... import state, vb
 
-TABS = ["overview", "templates", "settings", "feedback", "users", "demo"]
+TABS = ["overview", "templates", "pages", "settings", "feedback", "users", "demo"]
 STATS = [("users", "people signed up", "users"), ("active_week", "active this week", "users"), ("videos", "videos", "overview"),
          ("published", "published", "overview"), ("takes", "takes recorded", "overview"), ("minutes", "minutes recorded", "overview"),
          ("exports", "exports", "overview"), ("vertical", "vertical exports", "overview"), ("products", "apps added", "overview"),
@@ -22,9 +22,9 @@ class Admin(AdminTemplate):
         super().__init__(**properties)
         self.tab = args[0] if args and args[0] in TABS else "overview"
         self._filter = "new"
-        parts = {"overview": self.overview_part, "templates": self.templates_part, "settings": self.settings_part,
+        parts = {"overview": self.overview_part, "templates": self.templates_part, "pages": self.pages_part, "settings": self.settings_part,
                  "feedback": self.feedback_part, "users": self.users_part, "demo": self.demo_part}
-        tabs = {"overview": self.tab_overview, "templates": self.tab_templates, "settings": self.tab_settings,
+        tabs = {"overview": self.tab_overview, "templates": self.tab_templates, "pages": self.tab_pages, "settings": self.tab_settings,
                 "feedback": self.tab_feedback, "users": self.tab_users, "demo": self.tab_demo}
         for name in TABS:
             parts[name].visible = name == self.tab
@@ -51,6 +51,12 @@ class Admin(AdminTemplate):
 
     def _templates_changed(self, **event_args):
         self._templates()
+
+    # ---- demo pages members put online
+    def _pages(self):
+        d = state.call("admin_demo_pages")
+        self.pages_panel.items = d["pages"]
+        self.no_pages.visible = not d["pages"]
 
     @handle("lifetime_button", "click")
     def lifetime_button_click(self, **event_args):

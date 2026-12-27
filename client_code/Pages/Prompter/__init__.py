@@ -19,7 +19,11 @@ class Prompter(PrompterTemplate):
         self.video_id = args[0] if args else ""
         saved = state.store_get("pp", None)
         s = vb.py_value(saved) if saved is not None else {}
-        self.prefs = {"speed": int(s.get("speed", 40)), "size": int(s.get("size", 34)), "mirror": bool(s.get("mirror", False))}
+        self.prefs = {"speed": int(s.get("speed", 40)), "size": int(s.get("size", 34)), "mirror": bool(s.get("mirror", False)),
+                      "listen": s.get("listen") if s.get("listen") in ("voice", "words") else "off"}
+        self.listen_box.items = [(x[1], x[0]) for x in vb.py_value(vb.VB.LISTEN)]
+        self.listen_box.selected_value = "off"
+        state.set_control_attr(self.listen_box, "aria-label", "How the teleprompter rolls")
         self.engine = None
         self._keys = anvil.js.report_exceptions(self._key)
         state.set_attr(self.back_link, "href", router.href("video", self.video_id, "script"))
@@ -35,7 +39,8 @@ class Prompter(PrompterTemplate):
             self.title_label.text = "That video wasn't found."
             return
         self.title_label.text = r["video"]["title"]
-        self.engine = vb.VB.Prompter(self.dom_nodes["roll"], r["video"].get("script") or "",
+        script = str(vb.VB.recipeScript(vb.js_value(r["video"].get("recipe") or {}))) or r["video"].get("script") or ""
+        self.engine = vb.VB.Prompter(self.dom_nodes["roll"], script,
                                      vb.js_value({"speed": self.prefs["speed"], "fontSize": self.prefs["size"]}))
         self.engine.setMirror(self.prefs["mirror"])
 
@@ -48,6 +53,23 @@ class Prompter(PrompterTemplate):
         if self.engine is not None:
             engine, self.engine = self.engine, None
             engine.destroy()
+
+    @handle("listen_box", "change")
+    def listen_box_change(self, **event_args):
+        """Rolls at its own speed, waits for the voice (loudness only, on this device) or follows the words (asks first)."""
+        if self.engine is None:
+            return
+        try:
+            on = str(vb.VB.listenTo(self.engine, self.listen_box.selected_value, vb.js_value({})))
+        except Exception as e:
+            print("prompter can't listen: %r" % e)
+            state.toast("The microphone isn't available. Allow it in the address bar, then try again.", "error")
+            on = "off"
+        self.listen_box.selected_value = on
+        self.prefs["listen"] = on
+        self._save()
+        if on != "off" and self.engine is not None and not self.engine.running:
+            self.toggle_button_click()
 
     def _save(self):
         state.store_set("pp", vb.js_value(self.prefs))

@@ -29,33 +29,45 @@
   /* ------------------------------------------------------------------ teleprompter */
   VB.Prompter = function (el, text, opts) {
     opts = opts || {};
-    var win = el.ownerDocument.defaultView, self = { speed: opts.speed || 40, running: false, y: 0 }, raf = 0, last = 0;
+    var win = el.ownerDocument.defaultView, self = { speed: opts.speed || 40, running: false, y: 0, tokens: [] }, raf = 0, last = 0, ear = null, vel = 1, goal = -1, spans = [];
     el.classList.add('vb-prompter');
     if (opts.fontSize) el.style.fontSize = opts.fontSize + 'px';
     var lines = VB.parseScript(text);
     el.innerHTML = lines.length ? '<div class="guide"></div><div class="roll">' + lines.map(function (l) {
-      var t = esc(l.text).replace(/\(pause\)/gi, '<span class="pz">⏸ pause</span>');
+      var t = l.k !== 'line' ? esc(l.text) : l.text.split(/(\(pause\)|\s+)/i).map(function (w) {
+        if (/^\(pause\)$/i.test(w)) return '<span class="pz">⏸ pause</span>';
+        var p = VB.plainWord(w); if (!p) return esc(w);
+        self.tokens.push(p); return '<span data-n="' + (self.tokens.length - 1) + '">' + esc(w) + '</span>';
+      }).join('');
       return '<p class="ln ' + l.k + '">' + (l.k === 'show' ? '▸ ' : '') + t + '</p>';
     }).join('') + '</div>' : '<div class="empty">No script yet. Write one in the video\'s Script tab, or just talk naturally.</div>';
     var roll = el.querySelector('.roll');
+    if (roll) spans = Array.prototype.slice.call(roll.querySelectorAll('[data-n]'));
+    function top(i) { var s = spans[Math.max(0, Math.min(spans.length - 1, i))]; return s ? Math.max(0, s.offsetTop - el.clientHeight * 0.3) : 0; }   // where the reading line is
     function apply() { if (roll) roll.style.transform = 'translateY(' + (-self.y) + 'px)' + (self.mirror ? ' scaleX(-1)' : ''); }
     function frame(now) {
       if (!self.running) return;
       var dt = Math.min(0.1, (now - last) / 1000); last = now;
-      self.y += self.speed * dt;
+      if (goal >= 0) self.y += (goal - self.y) * Math.min(1, dt * 3.5);              // follows the words
+      else { vel += ((ear ? ear(now, dt) : 1) - vel) * Math.min(1, dt * (ear ? 7 : 60)); self.y += self.speed * vel * dt; }
+      el.classList.toggle('waits', !!ear && vel < 0.15);
       if (roll) { var max = roll.scrollHeight - el.clientHeight * 0.4; if (self.y > max) { self.y = max; } }
       apply();
       raf = win.requestAnimationFrame(frame);
     }
     self.start = function () { if (self.running || !roll) return; self.running = true; last = win.performance.now(); raf = win.requestAnimationFrame(frame); };
     self.pause = function () { self.running = false; win.cancelAnimationFrame(raf); };
+    self.setEar = function (fn) { ear = fn || null; if (!ear) el.classList.remove('waits'); };                     // (VB.voiceEar)
+    self.follow = function (on) { goal = on && spans.length ? self.y : -1; };
+    self.toWord = function (i) { if (goal < 0) return; self._at = i; goal = top(i); };
+    self.word = function () { if (self._at != null) return self._at; for (var i = 0; i < spans.length; i++) if (top(i) >= self.y - 2) return i; return spans.length; };
     self.toggle = function () { if (self.running) self.pause(); else self.start(); return self.running; };
-    self.reset = function () { self.y = 0; apply(); };
-    self.nudge = function (px) { self.y = Math.max(0, self.y + px); apply(); };
+    self.reset = function () { self.y = 0; self._at = null; if (goal >= 0) goal = 0; apply(); };
+    self.nudge = function (px) { self.y = Math.max(0, self.y + px); self._at = null; if (goal >= 0) goal = self.y; apply(); };   // the hand always wins
     self.setSpeed = function (s) { self.speed = clamp(s, 5, 200); };
     self.setMirror = function (m) { self.mirror = !!m; apply(); };
     self.setFont = function (px) { el.style.fontSize = clamp(px, 10, 90) + 'px'; };
-    self.destroy = function () { self.pause(); };
+    self.destroy = function () { self.gone = true; self.pause(); if (VB.stopListening) VB.stopListening(self); };
     el.addEventListener('wheel', function (e) { e.preventDefault(); self.nudge(e.deltaY * 0.6); }, { passive: false });
     apply();
     return self;
@@ -399,7 +411,8 @@
     '.msg{padding:14px;color:#ccc;text-align:center}.vb-prompter{position:relative;overflow:hidden;background:#111;color:#fff;height:100%}' +
     '.vb-prompter .roll{position:absolute;left:0;right:0;top:0;padding:30% 8% 60%}.vb-prompter .ln{font:600 1.35em/1.35 Roboto,Arial;margin:0 0 .5em}' +
     '.vb-prompter .ln.h{font:700 .7em/1.2 Roboto,Arial;text-transform:uppercase;letter-spacing:.12em;color:#ff6b63}.vb-prompter .ln.show{font:italic 400 .8em/1.3 Roboto,Arial;color:#999}' +
-    '.vb-prompter .pz{color:#ffd34d;font-size:.7em}.vb-prompter .guide{position:absolute;left:0;right:0;top:28%;height:2.2em;background:rgba(255,255,255,.05)}.vb-prompter .empty{padding:12px;color:#888}';
+    '.vb-prompter .pz{color:#ffd34d;font-size:.7em}.vb-prompter .guide{position:absolute;left:0;right:0;top:28%;height:2.2em;background:rgba(255,255,255,.05)}.vb-prompter .empty{padding:12px;color:#888}' +
+    '.pt{padding:8px 12px;border-bottom:1px solid #333;font:400 15px/1.4 Roboto,Arial;color:#fff}.pt b{display:block;font-size:13px}.pt p{margin:4px 0}.pt em{color:#bbb;font-size:13px}.pt .s{float:right;font-variant-numeric:tabular-nums}.pt .s.over{color:#ffb4ae}.pt .r{display:flex;gap:6px;margin-top:8px}.pt .r button{flex:1;min-height:32px}.pt .r .go{background:#c6261f;color:#fff}';
   VB.pip = {
     win: null,
     supported: function () { return !!window.documentPictureInPicture; },
@@ -407,7 +420,7 @@
     open: function (opts) {
       if (!VB.pip.supported()) return Promise.resolve(null);
       if (VB.pip.win && !VB.pip.win.closed) { VB.pip.fill(opts); return Promise.resolve(VB.pip.win); }
-      return window.documentPictureInPicture.requestWindow({ width: 300, height: opts.script ? 430 : 250 }).then(function (w) {
+      return window.documentPictureInPicture.requestWindow({ width: 300, height: opts.script || opts.parts ? 430 : 250 }).then(function (w) {
         VB.pip.win = w;
         var st = w.document.createElement('style'); st.textContent = PIP_CSS; w.document.head.appendChild(st);
         w.document.title = 'VideoBlog Buddy';
@@ -422,9 +435,10 @@
       var d = w.document;
       d.body.innerHTML = '<div class="w"><div class="top"><span class="dot"></span><span class="time">0:00</span>' +
         '<button data-a="pause" title="Pause (P)">❚❚</button><button data-a="mark" title="Chapter marker (M)">⚑</button><button data-a="oops" title="Oops: flubbed it, saying it again (O)">↺</button><button class="stop" data-a="stop" title="Stop (S)">■ Stop</button></div>' +
+        (opts.parts ? '<div class="pt"></div>' : '') +
         (opts.cam ? '<div class="cam"><video autoplay muted playsinline></video><div class="cd" hidden></div></div>' : '<div class="cam" style="min-height:70px"><div class="cd" hidden></div></div>') +
         '<div class="pr" ' + (opts.script ? '' : 'hidden') + '></div><div class="msg" data-msg hidden></div>' +
-        '<div class="hint">P pause · M marker · O oops · S stop · ↑↓ prompter</div></div>';
+        '<div class="hint">' + (opts.parts ? 'N next part · R this part again · S stop' : 'P pause · M marker · O oops · S stop · ↑↓ prompter') + '</div></div>';
       if (opts.cam) { var v = d.querySelector('video'); v.srcObject = opts.cam; v.play()['catch'](function () {}); }
       if (opts.script) VB.pip.prompter = VB.Prompter(d.querySelector('.pr'), opts.script, { speed: opts.speed || 32, fontSize: 13 });
       d.body.onclick = function (e) { var b = e.target.closest('[data-a]'); if (b && VB.pip.onAction) VB.pip.onAction(b.getAttribute('data-a')); };
@@ -434,6 +448,7 @@
         if (k === 'm' && VB.pip.onAction) VB.pip.onAction('mark');
         if (k === 'o' && VB.pip.onAction) VB.pip.onAction('oops');
         if (k === 's' && VB.pip.onAction) VB.pip.onAction('stop');
+        if (opts.parts && (k === 'n' || k === 'r') && VB.pip.onAction) VB.pip.onAction(k === 'n' ? 'next' : 'again');
         if (VB.pip.prompter && (k === 'arrowup' || k === 'arrowdown')) VB.pip.prompter.nudge(k === 'arrowup' ? -40 : 40);
       };
     },
@@ -445,6 +460,8 @@
       var pb = d.querySelector('[data-a=pause]'); if (pb) pb.textContent = s.paused ? '▶' : '❚❚';
       var cd = d.querySelector('.cd'); if (cd) { cd.hidden = !s.countdown; cd.textContent = s.countdown || ''; }
       var msg = d.querySelector('[data-msg]'); if (msg) { msg.hidden = !s.message; msg.textContent = s.message || ''; }
+      if (s.part != null && (el = d.querySelector('.pt'))) el.innerHTML = s.part;
+      if (s.partTime != null && (el = d.querySelector('.pt .s'))) { el.textContent = s.partTime; el.classList.toggle('over', !!s.over); }
       if (VB.pip.prompter && s.prompt != null) { if (s.prompt) VB.pip.prompter.start(); else VB.pip.prompter.pause(); }
     },
     close: function () { if (VB.pip.win) { try { VB.pip.win.close(); } catch (e) { /* closed */ } VB.pip.win = null; } }

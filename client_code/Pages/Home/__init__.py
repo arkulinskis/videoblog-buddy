@@ -1,3 +1,4 @@
+import datetime
 import math
 
 import anvil.js
@@ -53,6 +54,12 @@ class Home(HomeTemplate):
         self.app_filter.items = [("All apps", "")] + [(p["name"], p["id"]) for p in products]
         self.app_filter.selected_value = self.app if any(p["id"] == self.app for p in products) else ""
         state.set_control_attr(self.app_filter, "aria-label", "Filter by app")
+        due = [v for v in d["videos"] if v.get("check_on") and v["check_on"] <= datetime.date.today().isoformat()]
+        self.due_part.visible = bool(due)
+        if due:
+            self.due_text.text = "You wanted to check if “%s” still shows your app as it is." % due[0]["title"] + (
+                " And %d more." % (len(due) - 1) if len(due) > 1 else "")
+            state.set_attr(self.due_link, "href", router.href("video", due[0]["id"], "after"))
         self._goal()
         self.badges_panel.items = d["badges"]
         got = len([b for b in d["badges"] if b.get("got")])

@@ -17,6 +17,7 @@ FREE = [
     "1080p export and direct YouTube upload",
     "Find the action on takes up to 2 minutes",
     "One 3D shot in every video",
+    "Private data covered, clean-up, chapters and the app demo recipe",
 ]
 PAID = [
     "YouTube and vertical versions exported in one go",

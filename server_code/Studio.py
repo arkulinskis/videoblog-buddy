@@ -56,13 +56,15 @@ def card(v, take_count=None):
     return {"id": v.get_id(), "title": v["title"] or "Untitled video", "kind": v["kind"] or "youtube", "status": v["status"] or "idea",
             "due": C.iso(v["due"]), "product": _product_mini(v["product"]), "duration": v["duration"] or 0, "thumb": v["thumb"] or "",
             "takes": take_count, "youtube_url": v["youtube_url"] or "", "sample": bool(v["sample"]), "priority": int(v["priority"] or 0),
-            "created": C.iso(v["created"]), "updated": C.iso(v["updated"]), "published_at": C.iso(v["published_at"])}
+            "created": C.iso(v["created"]), "updated": C.iso(v["updated"]), "published_at": C.iso(v["published_at"]),
+            "check_on": C.iso(v["check_on"])}
 
 
 def full(v):
     out = card(v)
     out.update({"script": v["script"] or "", "edit": v["edit"] or {}, "publish": v["publish"] or {},
-                "thumb_design": v["thumb_design"] or {}, "notes": v["notes"] or "", "script_versions": v["script_versions"] or []})
+                "thumb_design": v["thumb_design"] or {}, "notes": v["notes"] or "", "script_versions": v["script_versions"] or [],
+                "recipe": v["recipe"] or {}, "screens": v["screens"] or []})
     return out
 
 
@@ -163,6 +165,16 @@ def _video_patch(v, patch, me):
                 ch["due"] = dt.date.fromisoformat(str(d)[:10])
             except ValueError:
                 return "That date doesn't look right."
+    if "check_on" in patch:
+        d = patch.get("check_on")
+        try:
+            ch["check_on"] = dt.date.fromisoformat(str(d)[:10]) if d else None
+        except ValueError:
+            return "That date doesn't look right."
+    if "recipe" in patch:
+        ch["recipe"] = Clean.recipe(patch.get("recipe"))
+    if "screens" in patch:
+        ch["screens"] = Clean.screens(patch.get("screens"))
     if "product_id" in patch:
         pid = patch.get("product_id")
         if pid in (None, ""):
@@ -199,7 +211,10 @@ def _video_patch(v, patch, me):
         ch["youtube_url"] = u
     if "edit" in patch:
         ids = {t.get_id() for t in app_tables.takes.search(video=v)}
-        ch["edit"] = Clean.edit(patch.get("edit"), ids)
+        raw = patch.get("edit")
+        if isinstance(raw, dict) and isinstance(raw.get("hides"), list) and len(raw["hides"]) > Clean.MAX_HIDES:
+            return "One video can hide up to %d things. Draw one bigger area instead of several small ones." % Clean.MAX_HIDES
+        ch["edit"] = Clean.edit(raw, ids)
         shots = _shots(ch["edit"])
         if shots > max(1, _shots(v["edit"])) and not Lifetime.unlocked(me):  # (what a video already has, it keeps)
             return "One 3D shot per video is free. More are part of lifetime access."
@@ -212,6 +227,8 @@ def _video_patch(v, patch, me):
         if th is None:
             return "That thumbnail is too big or not a picture."
         ch["thumb"] = th
+        for r in app_tables.demo_pages.search(video=v):  # its public page never keeps an older picture
+            r["poster"] = th
     if "thumb_design" in patch:
         ch["thumb_design"] = Clean.thumb_design(patch.get("thumb_design"))
     if ch:
@@ -344,6 +361,8 @@ def video_delete(video_id):
         t.delete()
     for e in app_tables.exports.search(video=v):
         e["video"] = None
+    for r in app_tables.demo_pages.search(video=v):  # its public page goes too
+        r.delete()
     v.delete()
     return C.ok(free_keys=_free_keys(keys, me))
 
@@ -378,7 +397,7 @@ def video_remix(video_id, kind, clip=None):
                                    status="recorded" if v["status"] in ("edited", "published") else v["status"], due=v["due"],
                                    script=v["script"], edit={}, publish={}, thumb=v["thumb"], thumb_design=v["thumb_design"] or {},
                                    duration=v["duration"], youtube_url="", notes=v["notes"], sample=v["sample"], created=now,
-                                   updated=now, is_demo=False, priority=v["priority"] or 0, script_versions=[])
+                                   updated=now, is_demo=False, priority=v["priority"] or 0, script_versions=[], recipe=v["recipe"] or {})
     idmap = {}
     for t in _takes(v):
         if src is not None and t != src:
@@ -399,6 +418,7 @@ def video_remix(video_id, kind, clip=None):
         base["texts"] = [x for x in base.get("texts") or [] if a <= x.get("s", 0) < b]
         base["boxes"] = [x for x in base.get("boxes") or [] if x.get("e", 0) > a and x.get("s", 0) < b]
         base["zooms"] = [x for x in base.get("zooms") or [] if a <= x.get("s", 0) < b]
+        base["fixes"] = [x for sc in old for x in sc.get("fixes") or [] if x.get("a", 0) >= a and x.get("b", 0) <= b]
         scenes.append(base)
         nv.update(duration=round(b - a, 1), status="recorded")
     for sc in ([] if src is not None else ed.get("scenes") or []):
@@ -410,6 +430,7 @@ def video_remix(video_id, kind, clip=None):
             sc["layout"] = ""
         scenes.append(sc)
     ed["scenes"] = scenes
+    ed["hides"] = [dict(h, take=idmap[h["take"]]) for h in ed.get("hides") or [] if h.get("take") in idmap]  # private data stays covered
     vertical = kind in VERTICAL
     ed["aspect"] = "9:16" if vertical else ("1:1" if kind == "square" else "16:9")
     ed["layout"] = "stack" if vertical else ("pip" if kind != "square" else "crop")

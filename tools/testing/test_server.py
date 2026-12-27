@@ -446,6 +446,86 @@ ok(call("export_logged", nv["id"], {"seconds": 3, "aspect": "9:16", "format": "m
 assert [x["quality"] for x in T.exports.search(video=T.videos.get_by_id(nv["id"]))] == ["4k"]
 as_user(admin)
 
+# ---------------------------------------------------------------------------------- round 2: private data, recipe, fixes, chapters, screens
+as_user(ana)
+r2 = ok(call("video_create", {"title": "Round two", "kind": "youtube"}))["video"]
+r2t = ok(call("take_add", r2["id"], {"key": "take-r2-1", "label": "Tour", "mode": "screen", "duration": 40}))["take"]
+scene = {"id": "s1", "type": "take", "take": r2t["id"], "in": 0, "out": 40,
+         "fixes": [{"id": "f1", "key": "fix:take-r2-1:f1", "a": 5, "b": 8, "len": 3.4, "text": "New line", "words": [[0, 1, "New"]], "show": "zoom"},
+                   {"id": "f2", "key": "fix:take-r2-1:f2", "a": 7, "b": 9, "len": 2}, {"id": "f3", "key": "../x", "a": 12, "b": 14, "len": 2}]}
+hide = {"id": "h1", "take": r2t["id"], "label": "Email", "kind": "email", "x": 0.1, "y": 0.2, "w": 0.3, "h": 0.05, "t": 1, "s": 0, "e": 40,
+        "path": [[0, 4, 0.1, 0.2, 0.3, 0.05], [4, 6, 0, 0, 1, 1, 1]], "lost": [[4, 6, 0]]}
+e = ok(call("video_update", r2["id"], {"edit": {"scenes": [scene], "hides": [hide, dict(hide, id="h2", take="someone-elses")]}}))["video"]["edit"]
+assert [h["id"] for h in e["hides"]] == ["h1"] and e["hides"][0]["path"][1][-1] == 1 and e["hides"][0]["lost"] == [[4, 6, 0]], e["hides"]
+assert [f["id"] for f in e["scenes"][0]["fixes"]] == ["f1"], "no overlap, no odd keys"
+long_path = [[i * 0.05, (i + 1) * 0.05, 0.1, i / 1000, 0.2, 0.05] for i in range(800)]
+e = ok(call("video_update", r2["id"], {"edit": {"scenes": [scene], "hides": [dict(hide, path=long_path)]}}))["video"]["edit"]
+u = e["hides"][0]
+assert u["path"] is None and u["y"] == 0 and u["y"] + u["h"] >= 0.799 + 0.05 - 1e-6 and u["w"] >= 0.2, "a path that is too long becomes one cover over all of it"
+bad(call("video_update", r2["id"], {"edit": {"scenes": [scene], "hides": [dict(hide, id="q%d" % i) for i in range(41)]}}), "a cover is never dropped quietly")
+ok(call("video_update", r2["id"], {"edit": {"scenes": [scene], "hides": [hide]}}))
+rcp = {"parts": [{"k": "problem", "title": "The problem", "say": "Hi", "show": "The list", "secs": 999}, "junk"]}
+g = ok(call("video_update", r2["id"], {"recipe": rcp, "check_on": "2026-01-05", "screens": [{"id": "a", "label": "Home", "pic": "data:image/jpeg;base64,/9j/4AAQ"}, {"id": "b", "pic": "https://evil.example/x.png"}],
+                                       "publish": {"chapters": [{"s": "s1", "t": None, "label": "Start"}, {"label": "no scene"}]}}))["video"]
+assert g["recipe"]["parts"][0]["secs"] == 180 and len(g["recipe"]["parts"]) == 1 and len(g["screens"]) == 1 and g["check_on"] == "2026-01-05", g
+assert g["publish"]["chapters"] == [{"s": "s1", "t": None, "label": "Start"}]
+assert [x["check_on"] for x in call("studio_home")["videos"] if x["id"] == r2["id"]] == ["2026-01-05"]
+copy = ok(call("video_remix", r2["id"], "short"))["video"]
+ce = call("video_get", copy["id"])
+assert ce["video"]["edit"]["hides"][0]["take"] == ce["takes"][0]["id"], "a remix keeps the private data covered"
+assert ce["video"]["edit"]["scenes"][0]["fixes"][0]["key"] == "fix:take-r2-1:f1"
+
+# ---------------------------------------------------------------------------------- demo pages: private until published, checked links
+CL = M["DemoPages"].check_link
+for good_url, dom in (("https://yourapp.com", "yourapp.com"), ("https://www.yourapp.com/a?b=c#d", "yourapp.com"), ("https://my-app.anvil.app:443/", "my-app.anvil.app")):
+    assert CL(good_url)[1:] == (dom, None), CL(good_url)
+for evil in ("http://a.com", "javascript:alert(1)", "https://google.com@evil.com", "https://1.2.3.4/x", "https://a.com:8080", "https://xn--pple-43d.com", "https://bit.ly/x",
+             "https://a.com/?u=https://evil.com", "https://a.com/?u=https%3A%2F%2Fevil.com", "https://localhost/x", "https://a.com\\@evil.com", "https://а.com", "", None, "https://[::1]/"):
+    assert CL(evil)[2], evil
+YT = M["DemoPages"].youtube_id
+assert YT("https://www.youtube.com/watch?a=1&v=dQw4w9WgXcQ&t=2") == YT("https://youtu.be/dQw4w9WgXcQ?si=1") == "dQw4w9WgXcQ" and YT("https://evil.com/dQw4w9WgXcQ") == ""
+page = {"title": "My app", "lines": ["One", "", "Two", "Four"], "button": "Try it", "url": "https://yourapp.com/x", "youtube": "https://youtu.be/dQw4w9WgXcQ"}
+assert call("demo_page_mine", r2["id"])["page"] is None
+bad(call("demo_page_save", r2["id"], dict(page, url="http://x.com"), True))
+pg = ok(call("demo_page_save", r2["id"], page))["page"]
+assert pg["published"] is False and pg["lines"] == ["One", "Two"] and pg["domain"] == "yourapp.com"
+assert ok(call("demo_page_get", pg["slug"]))["draft"] is True
+as_user(None)
+bad(call("demo_page_get", pg["slug"]), "a draft is private")
+assert denied("demo_page_save", r2["id"], page) and denied("demo_page_mine", r2["id"]) and denied("admin_demo_pages")
+as_user(bob)
+bad(call("demo_page_get", pg["slug"]))
+bad(call("demo_page_mine", r2["id"]))
+bad(call("demo_page_save", r2["id"], page, True))
+assert denied("admin_demo_pages") and denied("admin_demo_page_block", pg["slug"], True)
+as_user(ana)
+assert ok(call("demo_page_save", r2["id"], page, True))["page"]["slug"] == pg["slug"], "one page per video, the address stays"
+bad(call("demo_page_save", r2["id"], dict(page, url="https://bit.ly/x")), "a page that is online can't get a bad link")
+as_user(None)
+seen = ok(call("demo_page_get", pg["slug"]))
+assert seen["draft"] is False and "ana" not in json.dumps(seen).lower() and "example.com" not in json.dumps(seen), seen
+ok(call("demo_page_report", pg["slug"], "Looks odd"))
+ok(call("demo_page_report", "nosuchpage", ""))
+bad(call("demo_page_get", {"a": 1}))
+as_user(admin)
+assert call("admin_demo_pages")["pages"][0]["reports"] == 1
+ok(call("admin_demo_page_block", pg["slug"], True))
+as_user(None)
+bad(call("demo_page_get", pg["slug"]))
+as_user(ana)
+bad(call("demo_page_save", r2["id"], page, True), "a page an admin took down stays down")
+as_user(admin)
+ok(call("admin_demo_page_block", pg["slug"], False))
+as_user(ana)
+ok(call("demo_page_save", r2["id"], page, False))
+as_user(None)
+bad(call("demo_page_get", pg["slug"]))
+as_user(ana)
+ok(call("video_delete", r2["id"]))
+assert not T.demo_pages.search(slug=pg["slug"]), "deleting the video deletes its page"
+ok(call("video_delete", copy["id"]))
+as_user(admin)
+
 # ---------------------------------------------------------------------------------- demo data: remove / reload
 ok(call("demo_remove"))
 # a template whose author's account is gone (New Dawn 2026-12-25): the live tables raise RowDeleted, the list must still open
@@ -479,7 +559,8 @@ if "legal_server" in M:
 
 # ---------------------------------------------------------------------------------- every callable is covered by a permission check
 # A callable that changes data without require_user / a C.require_* check is a security hole. List the public ones here.
-PUBLIC = {"log_client_error", "session_ping", "get_me", "submit_feedback", "legal_state", "legal_accept", "public_config", "lifetime_status", "lifetime_confirm"}
+PUBLIC = {"log_client_error", "session_ping", "get_me", "submit_feedback", "legal_state", "legal_accept", "public_config", "lifetime_status", "lifetime_confirm",
+          "demo_page_get", "demo_page_report"}
 for name, (f, need) in sorted(anvil.server.CALLABLES.items()):
     if name in PUBLIC:
         continue

@@ -43,6 +43,13 @@ MAX_MARKERS = 400
 MAX_CLICKS = 4000
 MAX_BOXES = 30
 MAX_SHOTS = 40
+MAX_HIDES = 40
+MAX_PATH = 450
+MAX_FIXES = 40
+MAX_CHAPTERS = 60
+MAX_SCREENS = 10
+HIDE_KINDS = ("area", "email", "key", "phone", "card", "name")
+FIX_SHOWS = ("keep", "zoom", "still")
 SHOT_KINDS = ("left", "right", "table", "orbit", "push", "float")
 MAX_WORDS = 12000
 MAX_SECONDS = 4 * 3600
@@ -166,7 +173,7 @@ def texts(v):
 
 
 def boxes(v):
-    """Hide (blur) / spotlight / red box regions on the screen, in screen coordinates (0..1)."""
+    """Spotlight / red box regions (and hide boxes made before New Dawn) / / red box regions on the screen, in screen coordinates (0..1)."""
     out = []
     for b in (v if isinstance(v, list) else [])[:MAX_BOXES]:
         if not isinstance(b, dict):
@@ -178,6 +185,84 @@ def boxes(v):
         w, h = num(b.get("w"), 0.02, 1 - x, 0.2, 4), num(b.get("h"), 0.02, 1 - y, 0.15, 4)
         out.append({"id": ident(b.get("id")) or "b%d" % len(out), "s": a, "e": e, "x": x, "y": y, "w": w, "h": h,
                     "kind": pick(b.get("kind"), BOX_KINDS, "blur")})
+    return out
+
+
+def hides(v, take_ids):
+    """Private data covered for a whole take: [{id, take, label, kind, x, y, w, h, t, s, e, path, lost}] (VB.covers in
+    vb-hide.js). Nothing is ever cut off quietly here: a path that is too long becomes one cover over all of it."""
+    out = []
+    for h in _lst(v)[:MAX_HIDES]:
+        if not isinstance(h, dict) or h.get("take") not in take_ids:
+            continue
+        x, y = num(h.get("x"), 0, 0.995, 0, 4), num(h.get("y"), 0, 0.995, 0, 4)
+        w, hh = num(h.get("w"), 0.003, 1 - x, 0.1, 4), num(h.get("h"), 0.003, 1 - y, 0.05, 4)
+        a, e = num(h.get("s"), 0, MAX_SECONDS, 0), num(h.get("e"), 0, MAX_SECONDS, MAX_SECONDS)
+        path = None
+        if isinstance(h.get("path"), list):
+            path = []
+            for r in h["path"]:
+                if isinstance(r, (list, tuple)) and len(r) >= 6:
+                    px, py = num(r[2], 0, 1, 0, 4), num(r[3], 0, 1, 0, 4)
+                    row = [num(r[0], 0, MAX_SECONDS), num(r[1], 0, MAX_SECONDS), px, py, num(r[4], 0, 1 - px, 0, 4), num(r[5], 0, 1 - py, 0, 4)]
+                    path.append(row + [1] if len(r) > 6 and r[6] else row)
+            if len(path) > MAX_PATH:
+                x, y = min(r[2] for r in path), min(r[3] for r in path)
+                w, hh = max(r[2] + r[4] for r in path) - x, max(r[3] + r[5] for r in path) - y
+                path = None
+        lost = [[num(r[0], 0, MAX_SECONDS), num(r[1], 0, MAX_SECONDS), 1 if len(r) > 2 and r[2] else 0]
+                for r in _lst(h.get("lost"))[:200] if isinstance(r, (list, tuple)) and len(r) >= 2]
+        out.append({"id": ident(h.get("id")) or "h%d" % len(out), "take": h["take"], "label": s(h.get("label"), 60),
+                    "kind": pick(h.get("kind"), HIDE_KINDS, "area"), "x": x, "y": y, "w": w, "h": hh,
+                    "t": num(h.get("t"), 0, MAX_SECONDS), "s": a, "e": max(e, a), "path": path, "lost": lost})
+    return out
+
+
+def fixes(v):
+    """Sentences recorded again: [{id, key, a, b, len, text, words, show}] in take seconds, never overlapping."""
+    out = []
+    for f in sorted((x for x in _lst(v) if isinstance(x, dict)), key=lambda x: num(x.get("a"), 0, MAX_SECONDS))[:MAX_FIXES]:
+        a, b, key = num(f.get("a"), 0, MAX_SECONDS), num(f.get("b"), 0, MAX_SECONDS), s(f.get("key"), 140)
+        if b - a < 0.1 or not re.match(r"^fix:[A-Za-z0-9_-]{1,40}:[A-Za-z0-9_-]{1,40}$", key) or (out and a < out[-1]["b"]):
+            continue
+        length = num(f.get("len"), 0.1, 120, b - a)
+        said = words({"words": f.get("words")})
+        out.append({"id": ident(f.get("id")) or "x%d" % len(out), "key": key, "a": a, "b": b, "len": length, "text": s(f.get("text"), 500),
+                    "words": said["words"][:200] if said else [], "show": pick(f.get("show"), FIX_SHOWS, "keep")})
+    return out
+
+
+def chapters(v):
+    """[{s: scene id, t: take second or None, label}], in the order the maker gave them."""
+    out = []
+    for c in _lst(v)[:MAX_CHAPTERS]:
+        if isinstance(c, dict) and ident(c.get("s")):
+            out.append({"s": ident(c.get("s")), "t": None if c.get("t") is None else num(c.get("t"), 0, MAX_SECONDS, 0, 2), "label": s(c.get("label"), 80)})
+    return out
+
+
+def recipe(v):
+    """The app demo recipe: {parts: [{k, title, say, show, secs}]}. Empty = this video has no recipe."""
+    out = []
+    for p in _lst(_dct(v).get("parts"))[:9]:
+        if isinstance(p, dict) and ident(p.get("k")):
+            out.append({"k": ident(p.get("k")), "title": s(p.get("title"), 60), "say": s(p.get("say"), 600, multiline=True),
+                        "show": s(p.get("show"), 140), "secs": int(num(p.get("secs"), 3, 180, 15, 0))})
+    return {"parts": out} if out else {}
+
+
+def screens(v):
+    """The app's screens this video shows: [{id, label, pic, scene, t, state, at}]. pic is a small still."""
+    out = []
+    for q in _lst(v)[:MAX_SCREENS]:
+        if not isinstance(q, dict):
+            continue
+        pic = thumb(q.get("pic"))
+        if pic is None or len(pic) > 60000:
+            continue
+        out.append({"id": ident(q.get("id")) or "p%d" % len(out), "label": s(q.get("label"), 60) or "Screen %d" % (len(out) + 1), "pic": pic,
+                    "scene": ident(q.get("scene")) or "", "t": num(q.get("t"), 0, MAX_SECONDS, 0, 2),
+                    "state": pick(q.get("state"), ("", "same", "small", "changed"), ""), "at": s(q.get("at"), 30)})
     return out
 
 
@@ -285,7 +370,8 @@ def scene(v, take_ids):
         return None
     out = {"id": sid, "type": "take", "take": take, "in": a, "out": b, "cuts": pairs(v.get("cuts"), MAX_CUTS),
            "speed": num(v.get("speed"), 0.5, 2, 1, 2), "layout": pick(v.get("layout"), LAYOUTS + ("",), ""),
-           "zooms": zooms(v.get("zooms")), "shots": shots(v.get("shots")), "texts": texts(v.get("texts")), "boxes": boxes(v.get("boxes")), "mute": bool(v.get("mute"))}
+           "zooms": zooms(v.get("zooms")), "shots": shots(v.get("shots")), "texts": texts(v.get("texts")), "boxes": boxes(v.get("boxes")),
+           "fixes": fixes(v.get("fixes")), "mute": bool(v.get("mute"))}
     if isinstance(v.get("cam"), dict) and v.get("cam"):
         out["cam"] = cam(v.get("cam"), partial=True)
     return out
@@ -313,7 +399,7 @@ def edit(v, take_ids):
             "sfx": {"clicks": bool(sfx.get("clicks")), "whoosh": bool(sfx.get("whoosh")), "vol": num(sfx.get("vol"), 0, 1, 0.6, 2)},
             "voice_fx": pick(v.get("voice_fx"), VOICE_FX, "off"), "captions": captions(v.get("captions")),
             "watermark": s(v.get("watermark"), 40), "progress": bool(v.get("progress")), "look": look(v.get("look")),
-            "frames": frames(v.get("frames")), "scenes": scenes}
+            "frames": frames(v.get("frames")), "hides": hides(v.get("hides"), take_ids), "scenes": scenes}
 
 
 def publish(v):
@@ -322,7 +408,7 @@ def publish(v):
     checks = _dct(v.get("checks"))
     return {"title": s(v.get("title"), 100), "titles": titles, "description": s(v.get("description"), 5000, multiline=True),
             "tags": s(v.get("tags"), 500), "hashtags": s(v.get("hashtags"), 300), "pinned": s(v.get("pinned"), 1000, multiline=True),
-            "caption": s(v.get("caption"), 2200, multiline=True),
+            "caption": s(v.get("caption"), 2200, multiline=True), "chapters": chapters(v.get("chapters")),
             "checks": {ident(k): bool(x) for k, x in list(checks.items())[:30] if ident(k)}, "yt": yt(v.get("yt"))}
 
 

@@ -28,12 +28,13 @@ PAGES = {
     "apps": ("user", "Your apps"),
     "prompter": ("user", "Teleprompter"),
     "extension": (None, "Browser extension"),
+    "demo": (None, "Demo"),
     "profile": ("user", "Your profile"),
     "admin": ("admin", "Admin"),
 }
 NAV = [("home", "Studio", "tv"), ("record", "Record", "record"), ("planner", "Planner", "kanban"), ("apps", "Apps", "grid")]
 APP_NAME = "VideoBlog Buddy"
-_r: dict = {"after": "", "listening": False, "page": None}
+_r: dict = {"after": "", "listening": False, "page": None, "turn": 0}
 
 
 def _form(name):
@@ -68,6 +69,9 @@ def _form(name):
     if name == "extension":
         from .Pages.Extension import Extension
         return Extension
+    if name == "demo":
+        from .Pages.Demo import Demo
+        return Demo
     if name == "profile":
         from .Pages.Profile import Profile
         return Profile
@@ -115,7 +119,11 @@ def show():
     old = _r["page"]
     if old is not None and hasattr(old, "leave"):
         old.leave()
+    _r["turn"] += 1
+    turn = _r["turn"]
     page = _form(name)(args=args)
+    if turn != _r["turn"]:
+        return  # another page was opened while this one was still waiting for the server: that one stays
     _r["page"] = page
     anvil.open_form(page)
     shell = getattr(page, "layout", None)

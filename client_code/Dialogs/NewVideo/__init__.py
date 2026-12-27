@@ -20,7 +20,7 @@ class NewVideo(NewVideoTemplate):
         self.product_box.selected_value = o.get("product_id") or ""
         self.kind_box.items = [("%s %s (%s)" % (k["emoji"], k["label"], k["aspect"]), k["key"]) for k in vb.kinds()]
         self.kind_box.selected_value = o.get("kind") or "youtube"
-        self.tpl_box.items = [("A blank page", "")] + [(t["emoji"] + " " + t["name"], t["key"]) for t in self.tpls]
+        self.tpl_box.items = [("A blank page", ""), ("App demo recipe: problem, three steps, result", "recipe")] + [(t["emoji"] + " " + t["name"], t["key"]) for t in self.tpls]
         self.tpl_box.selected_value = o.get("tpl") or ""
         state.set_control_attr(self.due_box, "type", "date")
         self.due_box.text = o.get("due") or ""
@@ -49,7 +49,7 @@ class NewVideo(NewVideoTemplate):
         tpl = ([t for t in self.tpls if t["key"] == self.tpl_box.selected_value] or [None])[0]
         due = (state.control(self.due_box).value or "") or None
         fields = {"title": title, "kind": self.kind_box.selected_value or "youtube", "product_id": pid, "due": due,
-                  "status": self.opts.get("status") or ("script" if tpl else "idea")}
+                  "status": self.opts.get("status") or ("script" if tpl or self.tpl_box.selected_value == "recipe" else "idea")}
         if tpl:
             fields["script"] = vb.fill(tpl["body"], product, self.opts.get("handle"))
         elif self.opts.get("script"):
@@ -63,4 +63,4 @@ class NewVideo(NewVideoTemplate):
             self.message.text, self.message.visible = (r or {}).get("error") or "That didn't work.", True
             return
         state.toast("Video created", "ok")
-        self.raise_event("x-close-alert", value=r["video"])
+        self.raise_event("x-close-alert", value=dict(r["video"], recipe_first=self.tpl_box.selected_value == "recipe"))

@@ -16,6 +16,89 @@ db_schema:
     indexes: []
     server: full
     title: App settings
+  demo_pages:
+    client: none
+    columns:
+    - admin_ui:
+        order: 0
+        width: 200
+      name: owner
+      target: users
+      type: link_single
+    - admin_ui:
+        order: 1
+        width: 200
+      name: video
+      target: videos
+      type: link_single
+    - admin_ui:
+        order: 2
+        width: 200
+      name: slug
+      type: string
+    - admin_ui:
+        order: 3
+        width: 200
+      name: title
+      type: string
+    - admin_ui:
+        order: 4
+        width: 200
+      name: lines
+      type: simpleObject
+    - admin_ui:
+        order: 5
+        width: 200
+      name: button
+      type: string
+    - admin_ui:
+        order: 6
+        width: 200
+      name: button_url
+      type: string
+    - admin_ui:
+        order: 7
+        width: 200
+      name: youtube
+      type: string
+    - admin_ui:
+        order: 8
+        width: 200
+      name: poster
+      type: string
+    - admin_ui:
+        order: 9
+        width: 200
+      name: published
+      type: bool
+    - admin_ui:
+        order: 10
+        width: 200
+      name: blocked
+      type: bool
+    - admin_ui:
+        order: 11
+        width: 200
+      name: reports
+      type: number
+    - admin_ui:
+        order: 12
+        width: 200
+      name: report_notes
+      type: simpleObject
+    - admin_ui:
+        order: 13
+        width: 200
+      name: created
+      type: datetime
+    - admin_ui:
+        order: 14
+        width: 200
+      name: updated
+      type: datetime
+    indexes: []
+    server: full
+    title: Demo pages
   error_log:
     client: none
     columns:
@@ -732,6 +815,21 @@ db_schema:
         width: 200
       name: script_versions
       type: simpleObject
+    - admin_ui:
+        order: 21
+        width: 200
+      name: recipe
+      type: simpleObject
+    - admin_ui:
+        order: 22
+        width: 200
+      name: screens
+      type: simpleObject
+    - admin_ui:
+        order: 23
+        width: 200
+      name: check_on
+      type: date
     indexes: []
     server: full
     title: Videos
@@ -743,8 +841,8 @@ metadata:
 name: VideoBlog Buddy
 native_deps:
   head_html: |
-    <link rel="stylesheet" href="_/theme/nd.css?v=5bbedab50d">
-    <script defer src="_/theme/nd-stage.js?v=001b9dac4b"></script>
+    <link rel="stylesheet" href="_/theme/nd.css?v=a9bffa08d0">
+    <script defer src="_/theme/nd-stage.js?v=e8e42a9000"></script>
     <script src="_/theme/legal-kit.js?v=65c3041e04"></script>
     <!-- seo:start (APP_MAKER/seo: edit seo/apps/videoblogbuddy.json and run seo.py, not here) -->
     <link rel="canonical" href="https://videoblog.arvifun.com/">
@@ -806,21 +904,27 @@ native_deps:
     <link rel="stylesheet" href="_/theme/app.css?v=d66b489595">
     <script src="_/theme/app-kit.js?v=f6e184b767"></script>
     <script src="_/theme/vb-kit.js?v=524322361d"></script>
-    <script src="_/theme/vb-core.js?v=aa50235932"></script>
-    <script src="_/theme/vb-engine.js?v=cc3e562554"></script>
+    <script src="_/theme/vb-core.js?v=dd5cba6bca"></script>
+    <script src="_/theme/vb-engine.js?v=53020db17a"></script>
     <script src="_/theme/vb-tracks.js?v=b6191e04fd"></script>
-    <script src="_/theme/vb-export.js?v=bbcb629665"></script>
+    <script src="_/theme/vb-export.js?v=3966cfcd6e"></script>
     <script src="_/theme/vb-shots.js?v=6e343dc8e7"></script>
-    <script src="_/theme/vb-action.js?v=6b981b8751"></script>
-    <script src="_/theme/vb-recorder.js?v=5cb523ea1b"></script>
-    <script src="_/theme/vb-templates.js?v=5f27c5ecf9"></script>
-    <script src="_/theme/vb-words.js?v=e26d2dff15"></script>
+    <script src="_/theme/vb-action.js?v=ffdb87e448"></script>
+    <script src="_/theme/vb-recorder.js?v=d5b802273e"></script>
+    <script src="_/theme/vb-templates.js?v=d53c59a839"></script>
+    <script src="_/theme/vb-words.js?v=38a415e545"></script>
     <script src="_/theme/vb-youtube.js?v=048789abc2"></script>
     <script src="_/theme/vb-write.js?v=9f0c5baaf1"></script>
     <script src="_/theme/vb-sound.js?v=c90393f082"></script>
     <script src="_/theme/vb-studio.js?v=d8d7537079"></script>
-    <script src="_/theme/vb-screens.js?v=4724f56d5e"></script>
-    <script defer src="_/theme/vb-nd.js?v=f07326238b"></script>
+    <script src="_/theme/vb-hide.js?v=d948ebbcb7"></script>
+    <script src="_/theme/vb-say.js?v=5342f1d669"></script>
+    <script src="_/theme/vb-tidy.js?v=001ffb73f6"></script>
+    <script src="_/theme/vb-recipe.js?v=1b60eb02c0"></script>
+    <script src="_/theme/vb-keep.js?v=414691cbc5"></script>
+    <script src="_/theme/vb-screens.js?v=bbe49689d5"></script>
+    <script src="_/theme/vb-panes.js?v=4295baa9a5"></script>
+    <script defer src="_/theme/vb-nd.js?v=a850f2512e"></script>
 package_name: VideoBlog_Buddy
 runtime_options:
   client_version: '3'

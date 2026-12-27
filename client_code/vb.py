@@ -181,7 +181,10 @@ def new_video(products=None, **opts):
     video = alert(NewVideo(products=products or [], opts=opts), buttons=[], large=True, role="app-dialog",
                   dismissible=True)
     if video and opts.get("go", True):
-        router.go("video", video["id"])
+        if video.get("recipe_first"):
+            router.go("record", video["id"], "recipe")
+        else:
+            router.go("video", video["id"])
     return video
 
 

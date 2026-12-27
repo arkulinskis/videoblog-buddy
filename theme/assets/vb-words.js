@@ -168,10 +168,14 @@
   };
   /* Words of a plan scene that survive its cuts (VB.plan sets s.words). */
   VB.keptWords = function (s) {
-    return VB.wordsOf(s.take).filter(function (w) {
+    var out = [];
+    VB.wordsOf(s.take).forEach(function (w, i) {
       var mid = (w[0] + w[1]) / 2;
-      return s.segs.some(function (g) { return mid >= g.a && mid <= g.b; });
+      if (s.segs.some(function (g) { return !g.fix && mid >= g.a && mid <= g.b; })) out.push([w[0], w[1], w[2], i]);
     });
+    /* a replaced sentence has its own words, timed in the new sound */
+    s.segs.forEach(function (g) { if (g.fix) (g.fix.words || []).forEach(function (w) { var k = (g.b - g.a) / g.fix.len; out.push([+(g.a + w[0] * k).toFixed(3), +(g.a + w[1] * k).toFixed(3), w[2], -1]); }); });
+    return out.sort(function (a, b) { return a[0] - b[0]; });
   };
   /* Subtitles on the output timeline: [{s, e, text}] */
   VB.planCues = function (plan) {

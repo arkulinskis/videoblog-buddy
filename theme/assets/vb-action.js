@@ -13,7 +13,8 @@
     opts = opts || {};
     if (src.kind !== 'sample' && src.kind !== 'video') throw new Error('The video of this take is not on this computer, so there is nothing to look at.');
     var from = opts.from || 0, to = Math.min(opts.to || src.duration, src.duration), c = document.createElement('canvas'); c.width = W; c.height = H;
-    var g = c.getContext('2d', { willReadFrequently: true }), ring = [], samples = [], own = null, el = null, t0 = performance.now();
+    var c2 = document.createElement('canvas'), PW = 640, PH = 360, prev = null; c2.width = PW; c2.height = PH; var g2 = c2.getContext('2d', { willReadFrequently: true });
+    var g = c.getContext('2d', { willReadFrequently: true }), ring = [], samples = [], trail = [], own = null, el = null, t0 = performance.now();
     if (src.kind === 'video') { own = await VB.openFrames(src.take); if (!own) { own = await VB.openTake(src.take, { fresh: true }); el = own.main.el; } }
     var s = own || src, back = src.kind === 'sample' ? src : null;
     try {
@@ -24,14 +25,88 @@
         g.drawImage(s.main.img, 0, 0, W, H);
         var d = g.getImageData(0, 0, W, H).data, now = new Uint8Array(W * H * 3);
         for (var i = 0, j = 0; i < d.length; i += 4) { now[j++] = d[i]; now[j++] = d[i + 1]; now[j++] = d[i + 2]; }
+        g2.drawImage(s.main.img, 0, 0, PW, PH); var big = g2.getImageData(0, 0, PW, PH).data, gray = new Uint8Array(PW * PH); for (i = 0, j = 0; j < gray.length; i += 4) gray[j++] = (big[i] * 77 + big[i + 1] * 150 + big[i + 2] * 29) >> 8;
+        if (prev) trail.push({ t: t, blobs: VB.smallMoves(prev, gray, PW, PH) }); prev = gray;
         ring.push({ t: t, px: now });
         if (ring.length > STAY + 1) { samples.push(compare(ring[0].px, ring[1].px, ring[STAY + 1].px, ring[1].t)); ring.shift(); }
         if (performance.now() - t0 > 40) { if (opts.onProgress) opts.onProgress((t - from) / Math.max(0.1, to - from)); await new Promise(function (ok) { setTimeout(ok); }); t0 = performance.now(); }
       }
       while (ring.length > 1) { samples.push(compare(ring[0].px, ring[1].px, ring[ring.length - 1].px, ring[1].t)); ring.shift(); }
     } finally { if (own) own.release(); }
-    return { zooms: VB.planAction(samples, opts), seen: to - from };
+    var zooms = VB.planAction(samples, opts), path = VB.pointerPath(trail), clicks = (opts.clicks || []).filter(function (k) { return k[0] >= from && k[0] <= to; });
+    if (clicks.length) zooms = joinZooms(zooms, VB.autoZooms(clicks, opts));
+    return { zooms: VB.followPointer(zooms, path, opts), path: path, seen: to - from };
   };
+  /* Recorded clicks and what the picture shows, as one list */
+  function joinZooms(a, b) {
+    var out = [];
+    a.concat(b).sort(function (p, q) { return p.s - q.s; }).forEach(function (z) {
+      var l = out[out.length - 1]; z = JSON.parse(JSON.stringify(z)); z.auto = false; z.s = +z.s.toFixed(2); z.e = +z.e.toFixed(2);
+      if (!l || z.s > l.e + 0.9) { out.push(z); return; }
+      l.e = Math.max(l.e, z.e); l.z = Math.min(l.z, z.z); l.pts = l.pts.concat(z.pts).sort(function (p, q) { return p[0] - q[0]; });
+      l.pts = l.pts.filter(function (p, i) { var n = l.pts[i - 1]; return !n || p[0] - n[0] > 0.8 || Math.hypot(p[1] - n[1], p[2] - n[2]) > 0.16; }).slice(0, 40);
+    });
+    return out;
+  }
+  /* The small things that changed between two pictures: where the pointer was and where it is now. -> [[x, y]] (0..1), or null when more moved */
+  VB.smallMoves = function (a, b, w, h) {
+    var hit = [], n = 0, CELL = 8, cw = Math.ceil(w / CELL), ch = Math.ceil(h / CELL), cell = new Uint16Array(cw * ch);
+    for (var i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 26) { n++; cell[Math.floor(Math.floor(i / w) / CELL) * cw + Math.floor((i % w) / CELL)]++; }
+    if (n < 6) return []; if (n > 900) return null;
+    var seen = new Uint8Array(cell.length);
+    for (i = 0; i < cell.length; i++) {
+      if (!cell[i] || seen[i]) continue;
+      var q = [i], x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1, m = 0; seen[i] = 1;
+      while (q.length) { var k = q.pop(), cx = k % cw, cy = (k - cx) / cw; m += cell[k]; x0 = Math.min(x0, cx); x1 = Math.max(x1, cx); y0 = Math.min(y0, cy); y1 = Math.max(y1, cy);
+        for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) { var X = cx + dx, Y = cy + dy, z = Y * cw + X; if (X >= 0 && Y >= 0 && X < cw && Y < ch && cell[z] && !seen[z]) { seen[z] = 1; q.push(z); } } }
+      if (m >= 6) { if (x1 - x0 > 5 || y1 - y0 > 6) return null; hit.push([(x0 + x1 + 1) / 2 * CELL / w, (y0 + y1 + 1) / 2 * CELL / h]); }
+    }
+    return hit.length > 3 ? null : hit;
+  };
+  /* The rule part: a pointer leaves one place and appears in another in the same moment; a caret or a badge changes in one place.
+     trail: [{t, blobs}] -> [[t, x, y]] each time it moved */
+  VB.pointerPath = function (trail) {
+    var out = [], at = null;
+    function d(p, q) { return Math.hypot(p[0] - q[0], (p[1] - q[1]) * 0.5625); }
+    trail.forEach(function (s, i) {
+      var b = s.blobs; if (!b || !b.length) return;
+      if (!at) {   // which of two is the new one: the one that moves on in the next picture
+        if (b.length !== 2) return; var nx = null; for (var j = i + 1; j < Math.min(trail.length, i + 40) && !nx; j++) if (trail[j].blobs && trail[j].blobs.length === 2) nx = trail[j].blobs;
+        if (!nx) return; var k = b.findIndex(function (p) { return nx.some(function (q) { return d(p, q) < 0.02; }); }); if (k < 0) return; at = b[k];
+      } else {
+        var from = b.findIndex(function (p) { return d(p, at) < 0.03; }); if (from < 0) return;
+        if (b.length === 1) { if (d(b[0], at) < 0.004) return; at = b[0]; } else { var rest = b.filter(function (p, n) { return n !== from; }); at = rest.sort(function (p, q) { return d(q, at) - d(p, at); })[0]; }
+      }
+      out.push([+s.t.toFixed(2), +at[0].toFixed(3), +at[1].toFixed(3)]);
+    });
+    return out;
+  };
+  /* Where the pointer rests. A zoom moves along when it rests outside of what the zoom shows; pointing at something for a while gets its own, gentler zoom. */
+  VB.followPointer = function (zooms, path, opts) {
+    var rests = [], i, to = opts.to || 1e9, level = opts.level || 1.7, out = JSON.parse(JSON.stringify(zooms));
+    for (i = 0; i < path.length; i++) {
+      var p = path[i], e = i + 1; while (e < path.length && Math.hypot(path[e][1] - p[1], path[e][2] - p[2]) < 0.05) e++;
+      var end = e < path.length ? path[e][0] : Math.min(to, p[0] + 6), far = !i || Math.hypot(path[i - 1][1] - p[1], path[i - 1][2] - p[2]) > 0.02 || !rests.length;
+      if (end - p[0] >= 0.75) { var l = path[e - 1]; rests.push({ a: p[0], b: end, x: l[1], y: l[2], far: far }); i = e - 1; }
+    }
+    out.forEach(function (z) {
+      rests.forEach(function (r) {
+        var t = Math.max(r.a, z.s + 0.6); if (r.b - t < 0.7 || t > z.e - 0.9) return;
+        var c = z.pts[0]; z.pts.forEach(function (q) { if (q[0] <= t + 0.1) c = q; }); var half = 0.5 / z.z * 0.8;
+        if (Math.abs(clampC(c[1], z.z) - r.x) < half && Math.abs(clampC(c[2], z.z) - r.y) < half) return;
+        if (z.pts.some(function (q) { return Math.abs(q[0] - t) < 1; })) return;               // something happens elsewhere in that moment
+        z.pts.push([+t.toFixed(2), r.x, r.y]); z.pts.sort(function (a, b) { return a[0] - b[0]; });
+      });
+      z.pts = z.pts.slice(0, 40);
+    });
+    var last = -9;
+    rests.forEach(function (r) {
+      var s = r.a - 0.2, e = Math.min(r.b, r.a + 5, to); if (e - s < 1.7 || r.a - last < 6 || out.some(function (z) { return s < z.e + 1 && e > z.s - 1; })) return;
+      last = r.a; out.push({ s: +Math.max(opts.from || 0, s).toFixed(2), e: +e.toFixed(2), z: +clamp(1 + (level - 1) * 0.7, 1.2, 3).toFixed(1), pts: [[r.a, r.x, r.y]], auto: false, soft: true });
+    });
+    return out.sort(function (a, b) { return a.s - b.s; }).slice(0, 80).map(function (z) { delete z.soft; return z; });
+  };
+  function clampC(v, z) { return clamp(v, 0.5 / z, 1 - 0.5 / z); }
   /* a = before, b = just after, z = a moment later. `share` is everything that moved (a page change, a scroll); `hot` only what
      moved and stayed moved, so a pointer passing by, a blinking cursor or a hover that ends does not count. `net` is how much
      detail the picture gained or lost there: typing adds letters, but a pointer takes along what it brings, so its net is ~0. */
@@ -106,7 +181,7 @@ var sum = 0, n = 0;
     var out = [];
     plan.scenes.forEach(function (s, si) {
       if (s.start > until || s.type !== 'take' || s.sc.mute) return;
-      VB.wordsOf(s.take).forEach(function (w, i) { var o = VB.outOf(plan, si, (w[0] + w[1]) / 2); if (o >= 0 && o <= until) out.push({ t: Math.max(s.start, o - (w[1] - w[0]) / 2 / s.speed), w: w[2], si: si, i: i }); });
+      VB.keptWords(s).forEach(function (w) { var o = VB.outOf(plan, si, (w[0] + w[1]) / 2); if (o >= 0 && o <= until) out.push({ t: Math.max(s.start, o - (w[1] - w[0]) / 2 / s.speed), w: w[2], si: si, i: w[3] }); });
     });
     return out;
   }
@@ -127,7 +202,7 @@ var sum = 0, n = 0;
   };
   /* The greeting ends with its sentence, if something follows it */
   function greetEnd(said) {
-    for (var i = 0; i < Math.min(12, said.length - 3); i++) if (/[.!?]$/.test(said[i].w) && said[i + 1].si === said[0].si) return { si: said[0].si, a: said[0].i, b: said[i].i };
+    for (var i = 0; i < Math.min(12, said.length - 3); i++) if (/[.!?]$/.test(said[i].w) && said[i + 1].si === said[0].si && said[0].i >= 0 && said[i].i >= 0) return { si: said[0].si, a: said[0].i, b: said[i].i };
     return null;
   }
   VB.greeting = function (plan) { return greetEnd(spoken(plan, 12)); };

@@ -12,6 +12,7 @@ import re
 import anvil.server
 import anvil.users
 from anvil.tables import app_tables
+import anvil.tables as tables
 
 
 def now():
@@ -83,6 +84,8 @@ def row_by_id(table, row_id):
         return None
     try:
         return table.get_by_id(row_id)
+    except tables.TransactionConflict:
+        raise  # let the transaction run again
     except Exception:
         return None
 

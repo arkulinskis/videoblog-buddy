@@ -78,7 +78,7 @@
     if (name) desc.push(name + (tag ? ' helps ' + (p.audience || 'you') + ': ' + tag.charAt(0).toLowerCase() + tag.slice(1) : '') + (/[.!?]$/.test(tag) ? '' : '.'));
     if (feats.length) { desc.push(''); desc.push('In this video:'); feats.slice(0, 5).forEach(function (f) { desc.push('• ' + f); }); }
     if (p.url || p.cta) { desc.push(''); desc.push('👉 ' + (p.cta || 'Try it') + (p.url ? ': ' + p.url : '')); }
-    if (!vertical && chapters.length >= 3) {
+    if (!vertical && chapters.length >= 3 && !VB.checkChapters(chapters, secs).some(function (c) { return c[0] === 'bad'; })) {
       desc.push(''); desc.push('Chapters:');
       chapters.forEach(function (c) { desc.push(VB.fmtTime(c.t) + ' ' + c.label); });
     }

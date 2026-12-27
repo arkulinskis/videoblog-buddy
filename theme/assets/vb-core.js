@@ -143,7 +143,7 @@
       transition: 'fade', voice: 1, music: { vol: 0.25, name: '', duck: true, gen: '' }, watermark: '', progress: vert,
       sfx: { clicks: false, whoosh: false, vol: 0.6 }, voice_fx: 'off',
       captions: { on: false, style: vert ? 'bold' : 'karaoke', pos: vert ? 'middle' : 'bottom', size: 1, upper: false, color: '#ffde00' },
-      look: VB.fullLook(UI.store.get('vb.look', null)), frames: [], scenes: [] };
+      look: VB.fullLook(UI.store.get('vb.look', null)), frames: [], hides: [], scenes: [] };
   };
   VB.fullEdit = function (e, kind) {  // fill in anything missing (old or empty edits)
     var d = VB.DEFAULT_EDIT(kind), out = {};
@@ -157,12 +157,13 @@
     // The default look (Look tab -> "Use for new videos") only goes on new edits, never on older ones.
     out.look = VB.fullLook(e.look ? JSON.parse(JSON.stringify(e.look)) : (e.scenes && e.scenes.length ? null : d.look));
     out.frames = (e.frames || []).map(function (f) { return JSON.parse(JSON.stringify(f)); });
+    out.hides = JSON.parse(JSON.stringify(e.hides || []));
     out.scenes = (e.scenes || []).map(function (s) { return JSON.parse(JSON.stringify(s)); });
     return out;
   };
   VB.sceneId = function () { return 's' + Math.random().toString(36).slice(2, 9); };
   VB.takeScene = function (t) {
-    return { id: VB.sceneId(), type: 'take', take: t.id, 'in': 0, out: +(t.duration || 0).toFixed(2), cuts: [], speed: 1, layout: '', zooms: [], shots: [], texts: [], boxes: [], mute: false };
+    return { id: VB.sceneId(), type: 'take', take: t.id, 'in': 0, out: +(t.duration || 0).toFixed(2), cuts: [], speed: 1, layout: '', zooms: [], shots: [], texts: [], boxes: [], fixes: [], mute: false };
   };
   VB.cardScene = function (style, title, sub, color, emoji) {
     return { id: VB.sceneId(), type: 'card', style: style || 'classic', title: title || '', sub: sub || '', dur: 3, color: color || '#cc181e', emoji: emoji || '' };
@@ -266,6 +267,8 @@
       return Promise.all(names.map(function (n) { return req('files', 'readonly', function (s) { return s.get(n); }); })).then(function (r) {
         var rid = (r[0] && r[0].pieces || r[1] && r[1].pieces || {}).rid;
         return Promise.all(names.map(VB.vault.del).concat([VB.vault.meta.del('pending:' + key), rid ? VB.vault.dropChunks(rid) : null]));
+      }).then(function () { return VB.vault.keys(); }).then(function (all) {   // lines said again for this take (vb-say.js)
+        return Promise.all(all.filter(function (k) { return String(k).indexOf('fix:' + key + ':') === 0; }).map(VB.vault.del));
       })['catch'](function (e) { console.warn('could not delete the files of take ' + key, e); });
     },
     /* A saved take the studio doesn't list yet (still on the review screen, or the server couldn't be reached). It stays
